@@ -38,7 +38,9 @@ jobs:
       - name: Compile Python
         run: python -m compileall -q server tests
       - name: Validate browser JavaScript
-        run: node --check web/app.js
+        run: |
+          node --check web/app.js
+          node --check web/prismocr.js
 
   tests:
     name: Tests (Python ${{ matrix.python-version }})

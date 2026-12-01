@@ -11,6 +11,31 @@ docker compose exec web python -m server.prismocr init-admin
 
 Open `http://127.0.0.1:8080/`. Set `PRISMOCR_PORT` to change the loopback port. For a deployment configured with `PRISMOCR_BASE_PATH=/example/ocr`, forward that complete prefix without rewriting it. Enable `PRISMOCR_SECURE_COOKIE=1` when an HTTPS reverse proxy is in use.
 
+### Optional HTTPS and URL prefix
+
+For a proxy on the same host, keep the Web service bound to loopback. To deploy under a prefix, set PRISMOCR_BASE_PATH before startup and forward the whole path unchanged. In your Compose environment file:
+
+```dotenv
+PRISMOCR_BASE_PATH=/example/ocr
+PRISMOCR_SECURE_COOKIE=1
+```
+
+A Caddy example for a DNS name you control:
+
+```caddyfile
+ocr.example.com {
+    @ocr path /example/ocr /example/ocr/*
+    handle @ocr {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        respond 404
+    }
+}
+```
+
+Open https://ocr.example.com/example/ocr/. For HTTPS at the root, leave PRISMOCR_BASE_PATH empty and place reverse_proxy directly in the site block. For local HTTP development, leave PRISMOCR_SECURE_COOKIE unset.
+
 ## Invite users
 
 Sign in as the administrator and open **Administration**. Enter the intended login to create a code valid for 24 hours. Give the intended user the service URL, login, and code through a private channel. The user selects **Use an invitation**, enters the invited login and code, and chooses a password of 12–256 characters. The administrator can revoke unused invitations and disable or re-enable regular accounts. Disabling a user revokes their sessions. Re-enabling restores login eligibility and preserves job ownership.
@@ -19,7 +44,7 @@ The administration panel shows account status, counts for retained jobs and file
 
 ## Runtime and storage
 
-The non-root Web container keeps SQLite, session state, inputs, and results in its data volume. The separate CPU Worker uses a private Unix socket and has no network access or public port. It uses Poppler for PDF rasterization and PP-OCRv5 mobile over ONNX Runtime. The build downloads two versioned weights and verifies their SHA-256 values. Runtime OCR works offline.
+The non-root Web container keeps SQLite, session state, inputs, and results in its data volume. The separate CPU Worker uses a private Unix socket and has no network access or public port. It uses Poppler for PDF rasterization and PP-OCRv5 mobile over ONNX Runtime. The build downloads two versioned weights and verifies their SHA-256 values. The first build requires network access to public image, package, and model sources. Runtime OCR works offline once the images and model weights are present.
 
 The default release limits are five PNG, JPEG, or PDF files per job, 20 MiB total, 10 pages, and 4 million pixels per page. The worker runs one job at a time with two CPU threads. Original files and job results are purged seven days after completion or failure. An owner can delete a job earlier.
 
