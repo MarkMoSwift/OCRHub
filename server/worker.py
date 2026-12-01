@@ -1,0 +1,57 @@
+"""Private OCR worker exposed only over the Compose Unix socket."""
+
+import asyncio
+import json
+import os
+import signal
+import sys
+import tempfile
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+
+from .engine import MAX_BYTES, MAX_PAGES, models
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+slot = asyncio.Lock()
+
+
+@app.get("/ready")
+def ready():
+    try:
+        models()
+    except (OSError, ValueError):
+        raise HTTPException(503, "Models unavailable") from None
+    return {"ready": True}
+
+
+@app.post("/recognize")
+async def recognize(request: Request, extension: str, pages: int):
+    if extension not in {".pdf", ".png", ".jpg", ".jpeg"} or not 1 <= pages <= MAX_PAGES:
+        raise HTTPException(400, "Unsupported input")
+    async with slot:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / f"input{extension}"
+            total = 0
+            with path.open("wb") as stream:
+                async for chunk in request.stream():
+                    total += len(chunk)
+                    if total > MAX_BYTES:
+                        raise HTTPException(413, "Input exceeds limit")
+                    stream.write(chunk)
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "server.engine", str(path), extension, str(pages),
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+            )
+            try:
+                stdout, _ = await asyncio.wait_for(process.communicate(), 85)
+            except (TimeoutError, asyncio.CancelledError):
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                await process.wait()
+                raise
+            if process.returncode:
+                raise HTTPException(422, "The document could not be processed")
+            return {"pages": json.loads(stdout)}

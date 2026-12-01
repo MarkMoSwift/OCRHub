@@ -1,0 +1,56 @@
+services:
+  web:
+    build:
+      context: .
+      target: web
+    environment:
+      PRISMOCR_DATA: /data
+      PRISMOCR_DELETION_LEDGER: /deletions
+      PRISMOCR_BASE_PATH: ${PRISMOCR_BASE_PATH:-}
+      PRISMOCR_SECURE_COOKIE: ${PRISMOCR_SECURE_COOKIE:-0}
+    ports:
+      - '127.0.0.1:${PRISMOCR_PORT:-8080}:8000'
+    volumes:
+      - data:/data
+      - deletions:/deletions
+      - worker_socket:/run/prismocr:ro
+    depends_on:
+      worker:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:8000'+os.getenv('PRISMOCR_BASE_PATH','').rstrip('/')+'/ready', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 4
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ['/tmp:size=64m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+  worker:
+    build:
+      context: .
+      target: worker
+    network_mode: none
+    environment:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+    volumes:
+      - worker_socket:/run/prismocr
+    healthcheck:
+      test: [CMD, python, -c, "import httpx; httpx.Client(transport=httpx.HTTPTransport(uds='/run/prismocr/worker.sock'), timeout=4).get('http://worker/ready').raise_for_status()"]
+      interval: 15s
+      timeout: 6s
+      retries: 4
+    restart: unless-stopped
+    read_only: true
+    cpus: 2
+    mem_limit: 2g
+    pids_limit: 64
+    tmpfs: ['/tmp:size=256m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+volumes:
+  data:
+  deletions:
+  worker_socket:

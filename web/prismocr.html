@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-base="__PRISMOCR_BASE__">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PrismOCR</title><link rel="stylesheet" href="__PRISMOCR_BASE__/static/styles.css">
+  <script src="__PRISMOCR_BASE__/static/prismocr.js" defer></script>
+</head>
+<body>
+  <header class="header"><h1>PrismOCR</h1><button id="logout" class="btn" hidden>Sign out</button></header>
+  <main class="main">
+    <form id="login" class="card">
+      <label>Login <input name="login" autocomplete="username" required maxlength="254"></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <section id="work" hidden>
+      <form id="upload" class="card">
+        <label for="files">Images or scanned PDF</label>
+        <input id="files" name="files" type="file" accept=".png,.jpg,.jpeg,.pdf" multiple required>
+        <button class="btn" type="submit">Start OCR</button>
+      </form>
+      <section class="card"><h2>Jobs</h2><ul id="jobs"></ul></section>
+      <section id="selected" class="card" hidden>
+        <h2 id="state"></h2><button class="btn" id="remove">Delete job</button>
+        <a id="zip" hidden>Download ZIP</a><ul id="outputs"></ul><pre id="preview"></pre>
+      </section>
+    </section>
+    <p id="message" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

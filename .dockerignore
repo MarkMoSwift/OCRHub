@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!server
+!server/*.py
+!server/*.lock
+!web
+!web/prismocr.html
+!web/prismocr.js
+!web/styles.css
