@@ -29,10 +29,13 @@ def verify_login(store: Store, login: str, password: str, client: str, clock=tim
     with store.connection() as db:
         db.execute("BEGIN IMMEDIATE")
         for key, limit in zip(keys, (8, 40), strict=True):
-            row = db.execute("""INSERT INTO login_limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET
+            row = db.execute(
+                """INSERT INTO login_limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET
                                 attempts=CASE WHEN expires>? THEN attempts+1 ELSE 1 END,
                                 expires=CASE WHEN expires>? THEN expires ELSE excluded.expires END
-                                RETURNING attempts""", (key, now + 300, now, now)).fetchone()
+                                RETURNING attempts""",
+                (key, now + 300, now, now),
+            ).fetchone()
             if row[0] > limit:
                 raise HTTPException(429, "Too many login attempts", headers={"Retry-After": "300"})
         account = db.execute("SELECT * FROM accounts WHERE login=? AND enabled=1", (login,)).fetchone()
@@ -54,8 +57,11 @@ def principal(request: Request, *, mutation=False):
     if not token or len(token) > 128:
         raise HTTPException(401, "Login required")
     with request.app.state.store.connection() as db:
-        account = db.execute("""SELECT a.id,a.login,a.role FROM accounts a JOIN sessions s ON s.owner_id=a.id
-                              WHERE s.token=? AND s.expires>? AND a.enabled=1""", (digest(token), time.time())).fetchone()
+        account = db.execute(
+            """SELECT a.id,a.login,a.role FROM accounts a JOIN sessions s ON s.owner_id=a.id
+                              WHERE s.token=? AND s.expires>? AND a.enabled=1""",
+            (digest(token), time.time()),
+        ).fetchone()
     if account is None:
         raise HTTPException(401, "Login required")
     if mutation:
@@ -75,8 +81,10 @@ def create_admin(store: Store, login: str, password: str):
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone():
             raise ValueError("The first account has already been created")
-        db.execute("INSERT INTO accounts(id,login,password,role) VALUES (?,?,?,'admin')",
-                   (uuid.uuid4().hex, login, password_hash))
+        db.execute(
+            "INSERT INTO accounts(id,login,password,role) VALUES (?,?,?,'admin')",
+            (uuid.uuid4().hex, login, password_hash),
+        )
 
 
 def prompt_admin(store: Store):

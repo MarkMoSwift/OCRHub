@@ -1,6 +1,7 @@
 FROM python:3.12-slim-bookworm@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d AS common
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
+COPY LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
 RUN groupadd -g 10001 prismocr && useradd -u 10001 -g 10001 -M prismocr \
     && install -d -m 700 -o 10001 -g 10001 /data /deletions /run/prismocr
 

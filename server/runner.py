@@ -26,25 +26,32 @@ async def process(store, worker, job):
         inputs = db.execute("SELECT * FROM inputs WHERE job_id=? ORDER BY slot", (job_id,)).fetchall()
     async with asyncio.timeout(90):
         for item in inputs:
-            async def chunks():
-                with (folder / f"input-{item['slot']}").open("rb") as stream:
+
+            async def chunks(slot=item["slot"]):
+                with (folder / f"input-{slot}").open("rb") as stream:
                     while data := stream.read(128 * 1024):
                         yield data
 
-            response = await worker.post("/recognize", params={"extension": item["suffix"], "pages": remaining},
-                                         content=chunks())
+            response = await worker.post(
+                "/recognize", params={"extension": item["suffix"], "pages": remaining}, content=chunks()
+            )
             if response.status_code in (400, 413, 422):
                 raise InvalidDocument
             response.raise_for_status()
             pages = response.json()["pages"]
-            if not isinstance(pages, list) or not 1 <= len(pages) <= remaining or any(
-                not isinstance(page, str) or len(page) > 100_000 for page in pages
+            if (
+                not isinstance(pages, list)
+                or not 1 <= len(pages) <= remaining
+                or any(not isinstance(page, str) or len(page) > 100_000 for page in pages)
             ):
                 raise InvalidDocument
             remaining -= len(pages)
-            (results / f"{item['slot']}.txt").write_text("\n\n".join(
-                f"--- Page {index} ---\n{page}" for index, page in enumerate(pages, 1)
-            ) + "\n", encoding="utf-8")
+            (results / f"{item['slot']}.txt").write_text(
+                "\n\n".join(f"--- Page {index} ---\n{page}" for index, page in enumerate(pages, 1)) + "\n",
+                encoding="utf-8",
+            )
+            with (results / "job.log").open("a", encoding="utf-8") as events:
+                events.write(f"Input {item['slot'] + 1}: recognized {len(pages)} pages\n")
     with zipfile.ZipFile(results / "results.zip", "w", zipfile.ZIP_DEFLATED) as archive:
         for item in inputs:
             archive.write(results / f"{item['slot']}.txt", f"{item['slot'] + 1}-{item['name']}.txt")
@@ -63,7 +70,9 @@ async def run(store, worker):
                 try:
                     await process(store, worker, job)
                 except InvalidDocument:
-                    store.finish(job["id"], job["attempt"], "The document could not be processed within the input limits")
+                    store.finish(
+                        job["id"], job["attempt"], "The document could not be processed within the input limits"
+                    )
                 except TimeoutError:
                     store.finish(job["id"], job["attempt"], "OCR timed out")
                 except (httpx.HTTPError, OSError):

@@ -31,6 +31,8 @@ class Store:
             yield db
 
     def initialize(self):
+        if (self.root / ".restore-pending").exists():
+            raise RuntimeError("An interrupted restore requires operator recovery")
         self.files.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.ledger.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connection() as db:
@@ -70,26 +72,38 @@ class Store:
         now = clock()
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("""UPDATE jobs SET state='failed', finished=?, error='Worker interrupted', lease=NULL
-                          WHERE state='running' AND lease<=? AND attempt>=?""", (now, now, ATTEMPTS))
+            db.execute(
+                """UPDATE jobs SET state='failed', finished=?, error='Worker interrupted', lease=NULL
+                          WHERE state='running' AND lease<=? AND attempt>=?""",
+                (now, now, ATTEMPTS),
+            )
             db.execute("UPDATE jobs SET state='queued', lease=NULL WHERE state='running' AND lease<=?", (now,))
-            return db.execute("""UPDATE jobs SET state='running', attempt=attempt+1, lease=? WHERE id=(
+            return db.execute(
+                """UPDATE jobs SET state='running', attempt=attempt+1, lease=? WHERE id=(
                                SELECT id FROM jobs WHERE state='queued' ORDER BY created LIMIT 1)
-                               RETURNING *""", (now + LEASE,)).fetchone()
+                               RETURNING *""",
+                (now + LEASE,),
+            ).fetchone()
 
     def finish(self, job_id, attempt, error=None, clock=time.time):
         now = clock()
         with self.connection() as db:
-            return db.execute("""UPDATE jobs SET state=?, finished=?, lease=NULL, error=?
+            return (
+                db.execute(
+                    """UPDATE jobs SET state=?, finished=?, lease=NULL, error=?
                               WHERE id=? AND attempt=? AND state='running' AND lease>?""",
-                              ("failed" if error else "succeeded", now, error, job_id, attempt, now)).rowcount == 1
+                    ("failed" if error else "succeeded", now, error, job_id, attempt, now),
+                ).rowcount
+                == 1
+            )
 
     def remove(self, job_id, owner_id=None):
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            if owner_id is not None and not db.execute(
-                "SELECT 1 FROM jobs WHERE id=? AND owner_id=?", (job_id, owner_id)
-            ).fetchone():
+            if (
+                owner_id is not None
+                and not db.execute("SELECT 1 FROM jobs WHERE id=? AND owner_id=?", (job_id, owner_id)).fetchone()
+            ):
                 return False
             marker = self.ledger / job_id
             with marker.open("ab") as stream:
@@ -114,7 +128,9 @@ class Store:
             present = {row[0] for row in db.execute("SELECT id FROM jobs")}
         for entry in self.ledger.iterdir():
             try:
-                if uuid.UUID(hex=entry.name).hex == entry.name and (entry.name in present or (self.files / entry.name).exists()):
+                if uuid.UUID(hex=entry.name).hex == entry.name and (
+                    entry.name in present or (self.files / entry.name).exists()
+                ):
                     expired.add(entry.name)
             except ValueError:
                 continue

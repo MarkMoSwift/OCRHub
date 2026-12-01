@@ -47,17 +47,27 @@ def pdf_images(path: Path, scratch: Path, available_pages: int):
     count = int(raw_count.group(1)) if raw_count else 0
     if not 1 <= count <= available_pages:
         raise ValueError("PDF has too many pages or cannot be read")
-    info = subprocess.run(["pdfinfo", "-f", "1", "-l", str(count), "-box", str(path)],
-                          capture_output=True, check=True, timeout=8, text=True)
+    info = subprocess.run(
+        ["pdfinfo", "-f", "1", "-l", str(count), "-box", str(path)],
+        capture_output=True,
+        check=True,
+        timeout=8,
+        text=True,
+    )
     sizes = re.findall(r"^Page\s+\d+\s+size:\s+([\d.]+) x ([\d.]+) pts", info.stdout, re.MULTILINE)
-    if len(sizes) != count or any(math.ceil(float(w) * 150 / 72) * math.ceil(float(h) * 150 / 72) > MAX_PIXELS
-                                  for w, h in sizes):
+    if len(sizes) != count or any(
+        math.ceil(float(w) * 150 / 72) * math.ceil(float(h) * 150 / 72) > MAX_PIXELS for w, h in sizes
+    ):
         raise ValueError("PDF page exceeds the pixel limit")
     prefix = scratch / "page"
     image_path = prefix.with_suffix(".png")
     for page in range(1, count + 1):
-        subprocess.run(["pdftoppm", "-r", "150", "-f", str(page), "-l", str(page), "-singlefile", "-png",
-                        str(path), str(prefix)], capture_output=True, check=True, timeout=15)
+        subprocess.run(
+            ["pdftoppm", "-r", "150", "-f", str(page), "-l", str(page), "-singlefile", "-png", str(path), str(prefix)],
+            capture_output=True,
+            check=True,
+            timeout=15,
+        )
         yield open_image(image_path)
         image_path.unlink()
 
@@ -69,16 +79,28 @@ def recognize(path, extension, max_pages):
 
     cv2.setNumThreads(1)
     directory = models()
-    params = {"Global.use_cls": False, "EngineConfig.onnxruntime.intra_op_num_threads": 2,
-              "EngineConfig.onnxruntime.inter_op_num_threads": 1}
+    params = {
+        "Global.use_cls": False,
+        "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+    }
     for stage, language in (("Det", LangDet.CH), ("Rec", LangRec.CH)):
-        params.update({f"{stage}.ocr_version": OCRVersion.PPOCRV5, f"{stage}.lang_type": language,
-                       f"{stage}.model_type": ModelType.MOBILE, f"{stage}.engine_type": EngineType.ONNXRUNTIME,
-                       f"{stage}.model_path": str(directory / f"ch_PP-OCRv5_{stage.lower()}_mobile.onnx")})
+        params.update(
+            {
+                f"{stage}.ocr_version": OCRVersion.PPOCRV5,
+                f"{stage}.lang_type": language,
+                f"{stage}.model_type": ModelType.MOBILE,
+                f"{stage}.engine_type": EngineType.ONNXRUNTIME,
+                f"{stage}.model_path": str(directory / f"ch_PP-OCRv5_{stage.lower()}_mobile.onnx"),
+            }
+        )
     engine = RapidOCR(params=params)
     with tempfile.TemporaryDirectory() as folder:
-        images = pdf_images(path, Path(folder), max_pages) if extension == ".pdf" else (
-            open_image(path, "PNG" if extension == ".png" else "JPEG"),)
+        images = (
+            pdf_images(path, Path(folder), max_pages)
+            if extension == ".pdf"
+            else (open_image(path, "PNG" if extension == ".png" else "JPEG"),)
+        )
         pages = []
         for image in images:
             result = engine(cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR), use_cls=False)

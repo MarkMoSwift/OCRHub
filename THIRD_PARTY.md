@@ -1,0 +1,5 @@
+# Runtime attribution
+
+- The source is based on [PaddleOCR-VL Local Web UI](https://github.com/egore4606/paddle-ocr-ui). The original copyright and MIT license are included in `LICENSE`.
+- [RapidOCR 3.10.0](https://pypi.org/project/rapidocr/3.10.0/) and the PP-OCRv5 mobile ONNX weights declared in the [RapidOCR model notice](https://github.com/RapidAI/RapidOCR/blob/main/python/MODEL_LICENSES.md) are Apache-2.0. The recognition dictionary embedded in the model corresponds to the [PaddleOCR dictionary](https://github.com/PaddlePaddle/PaddleOCR/blob/main/ppocr/utils/dict/ppocrv5_dict.txt) under the PaddleOCR project license. Model URLs and hashes are fixed in `server/fetch_models.py` and `server/engine.py`.
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime) is MIT. Python package versions and their packaged notices are recorded in the lock files and each distribution's metadata. Debian package copyright files, including the Poppler package notices, are installed under `/usr/share/doc` in the container images.

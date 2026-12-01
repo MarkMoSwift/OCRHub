@@ -10,9 +10,14 @@ from server.prismocr import create_app
 
 @pytest.fixture
 def client(tmp_path):
-    worker = httpx.AsyncClient(base_url="http://worker", transport=httpx.MockTransport(
-        lambda request: httpx.Response(200, json={"ready": True} if request.url.path == "/ready" else {"pages": ["hello"]})
-    ))
+    worker = httpx.AsyncClient(
+        base_url="http://worker",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200, json={"ready": True} if request.url.path == "/ready" else {"pages": ["hello"]}
+            )
+        ),
+    )
     application = create_app(tmp_path, "/test/ocr", worker_client=worker)
     with TestClient(application) as client:
         create_admin(application.state.store, "admin", "test-password-123")

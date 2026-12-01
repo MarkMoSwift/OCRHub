@@ -64,8 +64,11 @@ def create_app(root=None, base=None, worker_client=None):
         store.initialize()
         store.purge()
         store.recover_uploads()
-        async with httpx.AsyncClient(transport=None if worker_client else httpx.AsyncHTTPTransport(uds=socket),
-                                     base_url="http://worker", timeout=90) as internal:
+        async with httpx.AsyncClient(
+            transport=None if worker_client else httpx.AsyncHTTPTransport(uds=socket),
+            base_url="http://worker",
+            timeout=90,
+        ) as internal:
             app.state.worker = worker_client or internal
             task = asyncio.create_task(run(store, app.state.worker))
             try:
@@ -84,7 +87,9 @@ def create_app(root=None, base=None, worker_client=None):
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        )
         return response
 
     @api.get("/", response_class=HTMLResponse)
@@ -92,6 +97,7 @@ def create_app(root=None, base=None, worker_client=None):
         return (WEB / "prismocr.html").read_text(encoding="utf-8").replace("__PRISMOCR_BASE__", base)
 
     if base:
+
         @app.get(base)
         def canonical(request: Request):
             suffix = "?" + request.url.query if request.url.query else ""
@@ -114,7 +120,10 @@ def create_app(root=None, base=None, worker_client=None):
 
     @api.post("/api/session")
     async def login(request: Request, response: Response):
-        if request.headers.get("x-prismocr-login") != "1" or request.headers.get("content-type", "").split(";")[0] != "application/json":
+        if (
+            request.headers.get("x-prismocr-login") != "1"
+            or request.headers.get("content-type", "").split(";")[0] != "application/json"
+        ):
             raise HTTPException(403, "Login verification required")
         data = bytearray()
         async for block in request.stream():
@@ -124,15 +133,21 @@ def create_app(root=None, base=None, worker_client=None):
         try:
             fields = json.loads(data)
             username, password = fields["login"], fields["password"]
-            if not isinstance(username, str) or not isinstance(password, str) or len(username) > 254 or len(password) > 256:
+            if (
+                not isinstance(username, str)
+                or not isinstance(password, str)
+                or len(username) > 254
+                or len(password) > 256
+            ):
                 raise ValueError
         except (TypeError, ValueError, KeyError):
             raise HTTPException(400, "Invalid login data") from None
         token = verify_login(store, username, password, request.client.host if request.client else "unknown")
         if token is None:
             raise HTTPException(401, "Invalid credentials")
-        response.set_cookie(COOKIE, token, path=base + "/", max_age=SESSION_SECONDS, httponly=True,
-                            secure=secure, samesite="strict")
+        response.set_cookie(
+            COOKIE, token, path=base + "/", max_age=SESSION_SECONDS, httponly=True, secure=secure, samesite="strict"
+        )
         return {"csrf": csrf(token)}
 
     @api.get("/api/session")
@@ -152,8 +167,10 @@ def create_app(root=None, base=None, worker_client=None):
     def owned(request, job_id):
         account = principal(request)
         with store.connection() as db:
-            row = db.execute("SELECT id,state,created,finished,attempt,error FROM jobs WHERE id=? AND owner_id=?",
-                             (job_id, account["id"])).fetchone()
+            row = db.execute(
+                "SELECT id,state,created,finished,attempt,error FROM jobs WHERE id=? AND owner_id=?",
+                (job_id, account["id"]),
+            ).fetchone()
         if row is None:
             raise HTTPException(404, "Job not found")
         return dict(row)
@@ -162,8 +179,14 @@ def create_app(root=None, base=None, worker_client=None):
     def jobs(request: Request):
         account = principal(request)
         with store.connection() as db:
-            return [dict(row) for row in db.execute("""SELECT id,state,created,finished,error FROM jobs
-                                                     WHERE owner_id=? ORDER BY created DESC LIMIT 100""", (account["id"],))]
+            return [
+                dict(row)
+                for row in db.execute(
+                    """SELECT id,state,created,finished,error FROM jobs
+                                                     WHERE owner_id=? ORDER BY created DESC LIMIT 100""",
+                    (account["id"],),
+                )
+            ]
 
     @api.post("/api/jobs", status_code=202)
     async def upload(request: Request, response: Response):
@@ -178,7 +201,11 @@ def create_app(root=None, base=None, worker_client=None):
         try:
             async with bounded.form(max_files=5, max_fields=0) as form:
                 files = form.getlist("files")
-                if not files or len(files) != len(form.multi_items()) or not all(isinstance(item, UploadFile) for item in files):
+                if (
+                    not files
+                    or len(files) != len(form.multi_items())
+                    or not all(isinstance(item, UploadFile) for item in files)
+                ):
                     raise HTTPException(400, "Select one to five files")
                 records = []
                 total = 0
@@ -203,7 +230,10 @@ def create_app(root=None, base=None, worker_client=None):
                     db.execute("BEGIN IMMEDIATE")
                     if db.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('queued','running')").fetchone()[0] >= 10:
                         raise HTTPException(429, "The queue is full")
-                    db.execute("INSERT INTO jobs(id,owner_id,state,created) VALUES (?,?,'queued',?)", (job_id, owner, time.time()))
+                    db.execute(
+                        "INSERT INTO jobs(id,owner_id,state,created) VALUES (?,?,'queued',?)",
+                        (job_id, owner, time.time()),
+                    )
                     db.executemany("INSERT INTO inputs VALUES (?,?,?,?)", records)
                 accepted = True
         except StarletteHTTPException as error:
@@ -220,13 +250,21 @@ def create_app(root=None, base=None, worker_client=None):
     def detail(request: Request, job_id: str):
         data = owned(request, job_id)
         with store.connection() as db:
-            data["files"] = [dict(row) for row in db.execute("SELECT slot,name FROM inputs WHERE job_id=? ORDER BY slot", (job_id,))]
+            data["files"] = [
+                dict(row) for row in db.execute("SELECT slot,name FROM inputs WHERE job_id=? ORDER BY slot", (job_id,))
+            ]
         return data
 
     @api.get("/api/jobs/{job_id}/logs")
     def logs(request: Request, job_id: str):
         data = owned(request, job_id)
-        return {"status": data["state"], "attempt": data["attempt"], "error": data["error"]}
+        path = store.files / job_id / f"attempt-{data['attempt']}" / "job.log"
+        return {
+            "status": data["state"],
+            "attempt": data["attempt"],
+            "error": data["error"],
+            "events": path.read_text(encoding="utf-8").splitlines() if path.is_file() else [],
+        }
 
     @api.get("/api/jobs/{job_id}/text/{slot}")
     def text_file(request: Request, job_id: str, slot: int, download: bool = False):
@@ -234,7 +272,9 @@ def create_app(root=None, base=None, worker_client=None):
         path = store.files / job_id / f"attempt-{data['attempt']}" / f"{slot}.txt"
         if data["state"] != "succeeded" or not path.is_file():
             raise HTTPException(404, "Result not found")
-        return FileResponse(path, media_type="text/plain; charset=utf-8", filename=f"result-{slot + 1}.txt" if download else None)
+        return FileResponse(
+            path, media_type="text/plain; charset=utf-8", filename=f"result-{slot + 1}.txt" if download else None
+        )
 
     @api.get("/api/jobs/{job_id}/download")
     def download_zip(request: Request, job_id: str):

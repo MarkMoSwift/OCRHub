@@ -25,7 +25,7 @@ docker compose run --rm --no-deps -v ./backups:/backups web python -m server.sna
 docker compose up -d --wait web
 ```
 
-The backup directory must already exist and be writable by UID 10001. To restore, stop Web and use the same command with `restore /backups/snapshot`. The restored database invalidates old sessions, reapplies the deletion ledger and discards results beyond retention. Protect and expire exported backups according to your document retention policy.
+The backup directory must already exist and be writable by UID 10001. To restore, stop Web and use the same command with `restore /backups/snapshot`. The restored database invalidates old sessions, reapplies the deletion ledger and discards results beyond retention. If restoration is interrupted, keep Web stopped and rerun the restore using the same trusted snapshot. Protect and expire exported backups according to your document retention policy.
 
 For diagnosis, `docker compose logs web worker` shows technical status. The HTTP liveness and readiness paths are `/live` and `/ready`, under the configured prefix.
 

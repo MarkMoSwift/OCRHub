@@ -1,5 +1,7 @@
 **
 !Dockerfile
+!LICENSE
+!THIRD_PARTY.md
 !server
 !server/*.py
 !server/*.lock

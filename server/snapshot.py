@@ -12,6 +12,8 @@ from .store import Store
 
 
 def backup(store: Store, destination: Path):
+    if (store.root / ".restore-pending").exists():
+        raise RuntimeError("Finish the interrupted restore before taking a backup")
     destination.mkdir(mode=0o700)
     with store.connection() as source, closing(sqlite3.connect(destination / store.database.name)) as target:
         source.backup(target)
@@ -33,20 +35,29 @@ def restore(store: Store, snapshot: Path):
             db.execute("DELETE FROM sessions")
             db.execute("UPDATE jobs SET state='queued',lease=NULL WHERE state='running'")
         candidate.purge()
+        marker = store.root / ".restore-pending"
+        with marker.open("ab") as stream:
+            os.fsync(stream.fileno())
         moved = []
         try:
             for name in ("jobs", store.database.name):
                 target = store.root / name
                 old = staging / name
-                target.replace(old)
-                moved.append((target, old))
+                had_target = target.exists()
+                if had_target:
+                    target.replace(old)
+                moved.append((target, old, had_target))
                 (incoming / name).replace(target)
         except OSError:
-            for target, old in reversed(moved):
+            for target, old, had_target in reversed(moved):
                 if target.is_dir():
                     shutil.rmtree(target)
-                old.replace(target)
+                elif target.exists():
+                    target.unlink()
+                if had_target:
+                    old.replace(target)
             raise
+        marker.unlink()
 
 
 if __name__ == "__main__":

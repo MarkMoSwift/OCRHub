@@ -6,6 +6,7 @@ import os
 import signal
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -40,16 +41,21 @@ async def recognize(request: Request, extension: str, pages: int):
                         raise HTTPException(413, "Input exceeds limit")
                     stream.write(chunk)
             process = await asyncio.create_subprocess_exec(
-                sys.executable, "-m", "server.engine", str(path), extension, str(pages),
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+                sys.executable,
+                "-m",
+                "server.engine",
+                str(path),
+                extension,
+                str(pages),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
             )
             try:
                 stdout, _ = await asyncio.wait_for(process.communicate(), 85)
             except (TimeoutError, asyncio.CancelledError):
-                try:
+                with suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
                 await process.wait()
                 raise
             if process.returncode:
