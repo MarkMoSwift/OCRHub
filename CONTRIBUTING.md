@@ -37,4 +37,4 @@ The unit tests do not require Docker. For changes to OCR execution, also perform
 
 Keep each pull request focused and explain what changed, why it changed, and how it was tested. Include screenshots for visible UI changes. Link related issues and call out compatibility, security, storage, or migration effects.
 
-By contributing, you agree that your contribution is licensed under the repository's MIT License and that you will follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+By contributing, you agree that your contribution is licensed under [Apache License 2.0](LICENSE) and that you will follow the [Code of Conduct](CODE_OF_CONDUCT.md).

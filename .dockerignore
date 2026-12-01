@@ -1,6 +1,8 @@
 **
 !Dockerfile
 !LICENSE
+!LICENSES
+!LICENSES/MIT.txt
 !THIRD_PARTY.md
 !server
 !server/*.py
