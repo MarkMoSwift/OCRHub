@@ -1,142 +1,34 @@
-<div align="center">
-  <img src="assets/logo.svg" alt="PaddleOCR-VL Local Web UI" width="720">
+# PrismOCR
 
-  # PaddleOCR-VL Local Web UI
+Self-hosted CPU OCR for images and scanned PDFs. The Web interface provides job history, page text, TXT downloads, and ZIP downloads. PrismOCR is derived from [PaddleOCR-VL Local Web UI](https://github.com/egore4606/paddle-ocr-ui). The original MIT copyright and permission notice are retained in [LICENSE](LICENSE).
 
-  **Turn PDFs and images into structured OCR results through a private, localhost-first interface.**
+## Start locally
 
-  [![CI](https://github.com/egore4606/paddle-ocr-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/egore4606/paddle-ocr-ui/actions/workflows/ci.yml)
-  [![CodeQL](https://github.com/egore4606/paddle-ocr-ui/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/egore4606/paddle-ocr-ui/security/code-scanning)
-  [![Release](https://img.shields.io/github/v/release/egore4606/paddle-ocr-ui?include_prereleases)](https://github.com/egore4606/paddle-ocr-ui/releases)
-  [![License](https://img.shields.io/github/license/egore4606/paddle-ocr-ui)](LICENSE)
-  [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-
-  English · [Русский](docs/README.ru.md) · [Deutsch](docs/README.de.md)
-</div>
-
----
-
-PaddleOCR-VL Local Web UI is a small FastAPI application that queues OCR jobs and runs the official PaddleOCR-VL command inside Docker. Documents stay on your machine: uploads, logs, generated Markdown, JSON, text, and previews are stored below the local `data/` directory.
-
-> [!IMPORTANT]
-> This project is designed for a trusted local machine. It has no authentication. Keep the default `127.0.0.1` binding and do not expose it directly to the internet.
-
-## Highlights
-
-- Drag-and-drop PDF and image uploads.
-- CPU or NVIDIA GPU inference.
-- Background job queue with live logs and status history.
-- Preview for Markdown, plain text, JSON, and images.
-- One-click ZIP download for each job.
-- Persistent PaddleOCR model caches between runs.
-- No cloud upload or external database required.
-
-## How it works
-
-```mermaid
-flowchart LR
-    A["Browser on localhost"] -->|"PDF / image"| B["FastAPI web server"]
-    B --> C["Local job queue"]
-    C --> D["PaddleOCR-VL Docker container"]
-    D --> E["Markdown, text, JSON, images"]
-    E --> F["Local data/jobs directory"]
-    F --> A
+```sh
+docker compose up -d --build --wait
+docker compose exec web python -m server.prismocr init-admin
 ```
 
-The Python server owns the queue and filesystem layout. Each job starts a short-lived container from the configured PaddleOCR-VL image. Only the job input, output directory, and local model caches are mounted into that container.
+Open `http://127.0.0.1:8080/`. Set `PRISMOCR_PORT` to change the loopback port. For a deployment configured with `PRISMOCR_BASE_PATH=/example/ocr`, forward that complete prefix without rewriting it. Enable `PRISMOCR_SECURE_COOKIE=1` when an HTTPS reverse proxy is in use.
 
-## Requirements
+## Runtime and storage
 
-- Python 3.11 or newer
-- Docker Desktop or Docker Engine
-- Around 10 GB of free disk space for the OCR image and model cache
-- For GPU mode: an NVIDIA GPU, current drivers, and NVIDIA Container Toolkit support
+The non-root Web container keeps SQLite, session state, inputs, and results in its data volume. The separate CPU Worker uses a private Unix socket and has no network access or public port. It uses Poppler for PDF rasterization and PP-OCRv5 mobile over ONNX Runtime. The build downloads two versioned weights and verifies their SHA-256 values. Runtime OCR works offline.
 
-The default inference image is:
+The default release limits are five PNG, JPEG, or PDF files per job, 20 MiB total, 10 pages, and 4 million pixels per page. The worker runs one job at a time with two CPU threads. Original files and job results are purged seven days after completion or failure. An owner can delete a job earlier.
 
-```text
-ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlepaddle/paddleocr-vl:latest-nvidia-gpu
+For a consistent backup, stop the Web container first. Use the same Compose project for backup and restoration and keep its deletion-ledger volume across restores.
+
+```sh
+docker compose stop web
+docker compose run --rm --no-deps -v ./backups:/backups web python -m server.snapshot backup /backups/snapshot
+docker compose up -d --wait web
 ```
 
-## Quick start
+The backup directory must already exist and be writable by UID 10001. To restore, stop Web and use the same command with `restore /backups/snapshot`. The restored database invalidates old sessions, reapplies the deletion ledger and discards results beyond retention. Protect and expire exported backups according to your document retention policy.
 
-### Windows PowerShell
+For diagnosis, `docker compose logs web worker` shows technical status. The HTTP liveness and readiness paths are `/live` and `/ready`, under the configured prefix.
 
-```powershell
-git clone https://github.com/egore4606/paddle-ocr-ui.git
-cd paddle-ocr-ui
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r server\requirements.txt
-docker pull ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlepaddle/paddleocr-vl:latest-nvidia-gpu
-uvicorn server.app:app --host 127.0.0.1 --port 8000
-```
+## Runtime attribution
 
-### Linux and macOS
-
-```bash
-git clone https://github.com/egore4606/paddle-ocr-ui.git
-cd paddle-ocr-ui
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r server/requirements.txt
-docker pull ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlepaddle/paddleocr-vl:latest-nvidia-gpu
-uvicorn server.app:app --host 127.0.0.1 --port 8000
-```
-
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000), choose CPU or GPU, upload one or more supported files, and start the job. The first run can take a while because Docker and PaddleOCR download several gigabytes.
-
-## Supported input
-
-| Type | Extensions |
-| --- | --- |
-| Documents | `.pdf` |
-| Images | `.png`, `.jpg`, `.jpeg`, `.bmp`, `.tif`, `.tiff`, `.webp` |
-
-Results are written to `data/jobs/<job-id>/output/`. The entire `data/` directory is ignored by Git and should be treated as private because OCR results can contain sensitive document content.
-
-## Configuration and operation
-
-The current release intentionally keeps configuration small:
-
-- the PaddleOCR-VL v1 pipeline is used for every job;
-- GPU is the default device, with CPU available in the UI;
-- model caches live in `~/.paddleocr-vl-cache`;
-- application data lives in the repository's `data/` directory.
-
-See [Architecture](docs/ARCHITECTURE.md) for implementation details and [Troubleshooting](docs/TROUBLESHOOTING.md) for Docker, GPU, startup, and cache problems.
-
-## Development
-
-```bash
-python -m venv .venv
-source .venv/bin/activate  # Windows: .\.venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
-ruff check .
-pip-audit -r server/requirements.txt
-python -m compileall server
-node --check web/app.js
-pytest --cov=server --cov-report=term-missing
-```
-
-Docker is not required for the unit test suite. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-
-## Security
-
-Uploads and OCR output may contain confidential information. Do not commit `data/`, `.env`, logs, or model cache files. If you discover a vulnerability, use GitHub's [private vulnerability reporting](https://github.com/egore4606/paddle-ocr-ui/security/advisories/new) instead of opening a public issue. See [SECURITY.md](SECURITY.md).
-
-## Roadmap
-
-- Job cancellation and cleanup controls
-- Configurable storage and upload limits
-- More export formats
-- Better progress reporting from the inference container
-- Optional authentication for deliberate network deployments
-
-Ideas and questions are welcome in [Discussions](https://github.com/egore4606/paddle-ocr-ui/discussions).
-
-## License
-
-Released under the [MIT License](LICENSE). PaddleOCR and the referenced container image are separate projects with their own licenses and terms.
+The [Docker Official Python image](https://hub.docker.com/_/python) contains Python and Debian components with their individual licensing terms. [RapidOCR](https://pypi.org/project/rapidocr/) and the [PaddleOCR-derived model weights](https://github.com/RapidAI/RapidOCR/blob/main/python/MODEL_LICENSES.md) are Apache-2.0. [ONNX Runtime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) is MIT. Debian Poppler package notices are present in the Worker image under `/usr/share/doc`.

@@ -121,6 +121,17 @@ class Store:
         for job_id in expired:
             self.remove(job_id)
 
+    def recover_uploads(self):
+        with self.connection() as db:
+            known = {row[0] for row in db.execute("SELECT id FROM jobs")}
+        for entry in self.files.iterdir():
+            try:
+                valid = uuid.UUID(hex=entry.name).hex == entry.name
+            except ValueError:
+                continue
+            if valid and entry.is_dir() and entry.name not in known:
+                self.remove(entry.name)
+
 
 @contextmanager
 def contextmanager_connection(path):

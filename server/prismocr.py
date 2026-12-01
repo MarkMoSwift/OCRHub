@@ -63,6 +63,7 @@ def create_app(root=None, base=None, worker_client=None):
     async def lifespan(app):
         store.initialize()
         store.purge()
+        store.recover_uploads()
         async with httpx.AsyncClient(transport=None if worker_client else httpx.AsyncHTTPTransport(uds=socket),
                                      base_url="http://worker", timeout=90) as internal:
             app.state.worker = worker_client or internal
@@ -177,7 +178,7 @@ def create_app(root=None, base=None, worker_client=None):
         try:
             async with bounded.form(max_files=5, max_fields=0) as form:
                 files = form.getlist("files")
-                if not files or len(files) != len(form) or not all(isinstance(item, UploadFile) for item in files):
+                if not files or len(files) != len(form.multi_items()) or not all(isinstance(item, UploadFile) for item in files):
                     raise HTTPException(400, "Select one to five files")
                 records = []
                 total = 0
