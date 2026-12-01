@@ -9,8 +9,8 @@ COPY server/web.lock /tmp/requirements.txt
 RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r /tmp/requirements.txt
 COPY --chown=10001:10001 server ./server
 COPY --chown=10001:10001 web/prismocr.html web/prismocr.js web/styles.css ./web/
-COPY LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
-COPY LICENSES/MIT.txt /usr/share/doc/prismocr/LICENSES/MIT.txt
+COPY --chmod=0644 LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
+COPY --chmod=0644 LICENSES/MIT.txt /usr/share/doc/prismocr/LICENSES/MIT.txt
 USER 10001:10001
 CMD ["python", "-m", "uvicorn", "server.prismocr:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
 
@@ -21,7 +21,7 @@ COPY server/worker.lock /tmp/requirements.txt
 RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r /tmp/requirements.txt
 COPY --chown=10001:10001 server ./server
 RUN python -m server.fetch_models
-COPY LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
-COPY LICENSES/MIT.txt /usr/share/doc/prismocr/LICENSES/MIT.txt
+COPY --chmod=0644 LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
+COPY --chmod=0644 LICENSES/MIT.txt /usr/share/doc/prismocr/LICENSES/MIT.txt
 USER 10001:10001
 CMD ["python", "-m", "uvicorn", "server.worker:app", "--uds", "/run/prismocr/worker.sock", "--no-proxy-headers"]
