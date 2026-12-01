@@ -11,11 +11,19 @@ docker compose exec web python -m server.prismocr init-admin
 
 Open `http://127.0.0.1:8080/`. Set `PRISMOCR_PORT` to change the loopback port. For a deployment configured with `PRISMOCR_BASE_PATH=/example/ocr`, forward that complete prefix without rewriting it. Enable `PRISMOCR_SECURE_COOKIE=1` when an HTTPS reverse proxy is in use.
 
+## Invite users
+
+Sign in as the administrator and open **Administration**. Enter the intended login to create a code valid for 24 hours. Give the intended user the service URL, login, and code through a private channel. The user selects **Use an invitation**, enters the invited login and code, and chooses a password of 12–256 characters. The administrator can revoke unused invitations and disable or re-enable regular accounts. Disabling a user revokes their sessions. Re-enabling restores login eligibility and preserves job ownership.
+
+The administration panel shows account status, counts for retained jobs and files, and failure categories. Users can read or delete their own jobs.
+
 ## Runtime and storage
 
 The non-root Web container keeps SQLite, session state, inputs, and results in its data volume. The separate CPU Worker uses a private Unix socket and has no network access or public port. It uses Poppler for PDF rasterization and PP-OCRv5 mobile over ONNX Runtime. The build downloads two versioned weights and verifies their SHA-256 values. Runtime OCR works offline.
 
 The default release limits are five PNG, JPEG, or PDF files per job, 20 MiB total, 10 pages, and 4 million pixels per page. The worker runs one job at a time with two CPU threads. Original files and job results are purged seven days after completion or failure. An owner can delete a job earlier.
+
+Before upgrading from the administrator-only release, take an offline backup and record the old image IDs. The first startup updates SQLite in place and keeps existing accounts and jobs. To roll back to the old release, stop Web, use the old image to restore the pre-upgrade snapshot, and restart that release with the same deletion ledger. Any account or job changes after that backup are outside the restored snapshot.
 
 For a consistent backup, stop the Web container first. Use the same Compose project for backup and restoration and keep its deletion-ledger volume across restores.
 
@@ -25,7 +33,7 @@ docker compose run --rm --no-deps -v ./backups:/backups web python -m server.sna
 docker compose up -d --wait web
 ```
 
-The backup directory must already exist and be writable by UID 10001. To restore, stop Web and use the same command with `restore /backups/snapshot`. The restored database invalidates old sessions, reapplies the deletion ledger and discards results beyond retention. If restoration is interrupted, keep Web stopped and rerun the restore using the same trusted snapshot. Protect and expire exported backups according to your document retention policy.
+The backup directory must already exist and be writable by UID 10001. To restore, stop Web and use the same command with `restore /backups/snapshot`. The restored database invalidates old sessions and unused invitations, reapplies the deletion ledger and discards results beyond retention. If restoration is interrupted, keep Web stopped and rerun the restore using the same trusted snapshot. Protect and expire exported backups according to your document retention policy.
 
 For diagnosis, `docker compose logs web worker` shows technical status. The HTTP liveness and readiness paths are `/live` and `/ready`, under the configured prefix.
 

@@ -1,7 +1,6 @@
 """PrismOCR Web service and operator CLI."""
 
 import asyncio
-import json
 import os
 import re
 import shutil
@@ -18,7 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .auth import COOKIE, SESSION_SECONDS, csrf, principal, prompt_admin, verify_login
+from .accounts import router as accounts_router
+from .auth import COOKIE, SESSION_SECONDS, authenticate_json, csrf, principal, prompt_admin, utf8_text, verify_login
 from .engine import MAX_BYTES
 from .runner import run
 from .store import Store, digest
@@ -120,40 +120,23 @@ def create_app(root=None, base=None, worker_client=None):
 
     @api.post("/api/session")
     async def login(request: Request, response: Response):
-        if (
-            request.headers.get("x-prismocr-login") != "1"
-            or request.headers.get("content-type", "").split(";")[0] != "application/json"
-        ):
-            raise HTTPException(403, "Login verification required")
-        data = bytearray()
-        async for block in request.stream():
-            data.extend(block)
-            if len(data) > 2048:
-                raise HTTPException(413, "Request too large")
-        try:
-            fields = json.loads(data)
-            username, password = fields["login"], fields["password"]
-            if (
-                not isinstance(username, str)
-                or not isinstance(password, str)
-                or len(username) > 254
-                or len(password) > 256
-            ):
-                raise ValueError
-        except (TypeError, ValueError, KeyError):
-            raise HTTPException(400, "Invalid login data") from None
-        token = verify_login(store, username, password, request.client.host if request.client else "unknown")
-        if token is None:
+        fields = await authenticate_json(request, browser_verification=True)
+        username, password = fields.get("login"), fields.get("password")
+        if not utf8_text(username, 0, 254) or not utf8_text(password, 0, 256):
+            raise HTTPException(400, "Invalid login data")
+        result = verify_login(store, username, password, request.client.host if request.client else "unknown")
+        if result is None:
             raise HTTPException(401, "Invalid credentials")
+        token, role = result
         response.set_cookie(
             COOKIE, token, path=base + "/", max_age=SESSION_SECONDS, httponly=True, secure=secure, samesite="strict"
         )
-        return {"csrf": csrf(token)}
+        return {"csrf": csrf(token), "role": role}
 
     @api.get("/api/session")
     def session(request: Request):
         account = principal(request)
-        return {"login": account["login"], "csrf": csrf(request.cookies[COOKIE])}
+        return {"login": account["login"], "role": account["role"], "csrf": csrf(request.cookies[COOKIE])}
 
     @api.delete("/api/session", status_code=204)
     def logout(request: Request):
@@ -228,6 +211,8 @@ def create_app(root=None, base=None, worker_client=None):
                     records.append((job_id, slot, name, suffix))
                 with store.connection() as db:
                     db.execute("BEGIN IMMEDIATE")
+                    if not db.execute("SELECT 1 FROM accounts WHERE id=? AND enabled=1", (owner,)).fetchone():
+                        raise HTTPException(401, "Login required")
                     if db.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('queued','running')").fetchone()[0] >= 10:
                         raise HTTPException(429, "The queue is full")
                     db.execute(
@@ -291,6 +276,7 @@ def create_app(root=None, base=None, worker_client=None):
             raise HTTPException(404, "Job not found")
         return Response(status_code=204)
 
+    api.include_router(accounts_router)
     app.include_router(api)
     app.mount(base + "/static", StaticFiles(directory=WEB), name="static")
     return app

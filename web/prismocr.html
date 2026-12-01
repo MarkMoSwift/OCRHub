@@ -17,6 +17,15 @@
       <label>Login <input name="login" autocomplete="username" maxlength="254" required /></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
       <button class="btn primary" type="submit">Sign in</button>
+      <button class="btn" id="showInvite" type="button">Use an invitation</button>
+    </form>
+    <form id="redeemInvite" class="card sign-in" hidden>
+      <h1>Accept invitation</h1>
+      <label>Invited login <input name="login" autocomplete="username" maxlength="254" required /></label>
+      <label>Invitation code <input name="code" autocomplete="off" maxlength="43" required /></label>
+      <label>New password <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required /></label>
+      <button class="btn primary" type="submit">Create account</button>
+      <button class="btn" id="showLogin" type="button">Back to sign in</button>
     </form>
     <p id="message" class="workspace-message" role="status" aria-live="polite" hidden></p>
     <main class="layout workspace" id="work" hidden>
@@ -32,6 +41,7 @@
         <div class="tabs">
           <button class="tab active" data-tab="upload">Upload</button>
           <button class="tab" data-tab="results">Outputs & Preview</button>
+          <button class="tab" id="adminTab" data-tab="admin" type="button" hidden>Administration</button>
         </div>
 
         <div id="tab-upload" class="tab-panel">
@@ -82,6 +92,28 @@
               <pre id="previewArea" class="preview code"></pre>
             </section>
           </div>
+        </div>
+
+        <div id="tab-admin" class="tab-panel hidden">
+          <section class="card">
+            <h2>Invitations</h2>
+            <form id="issueInvite" class="admin-form">
+              <label>Login to invite <input name="login" maxlength="254" required /></label>
+              <button class="btn primary" type="submit">Create invitation</button>
+            </form>
+            <label id="inviteSecret" hidden>
+              Copy this code to the invited user. It is displayed here once.
+              <input id="inviteCode" readonly />
+            </label>
+            <ul id="invitations" class="admin-list"></ul>
+          </section>
+          <section class="card">
+            <div class="card-header">
+              <h2>Accounts and retained usage</h2>
+              <button class="btn" id="refreshAdmin" type="button">Refresh</button>
+            </div>
+            <ul id="accounts" class="admin-list"></ul>
+          </section>
         </div>
 
         <section class="card logs-panel hidden" id="logsPanel">

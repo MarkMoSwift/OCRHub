@@ -3,6 +3,7 @@ const byId = (id) => document.getElementById(id);
 const path = (relative) => base + '/api/' + relative;
 const tabs = [...document.querySelectorAll('.tab')];
 let csrf = '';
+let isAdmin = false;
 let activeJob = null;
 let activeOutput = null;
 let renderedResult = '';
@@ -20,7 +21,13 @@ function message(text = '') {
 
 function showError(error) { message(error.message); }
 
+function hideInviteCode() {
+  byId('inviteCode').value = '';
+  byId('inviteSecret').hidden = true;
+}
+
 function setActiveTab(name) {
+  if (name !== 'admin') hideInviteCode();
   for (const tab of tabs) {
     const selected = tab.dataset.tab === name;
     tab.classList.toggle('active', selected);
@@ -78,6 +85,12 @@ function renderFiles() {
 function setSession(session) {
   sessionVersion++;
   csrf = session?.csrf || '';
+  isAdmin = session?.role === 'admin';
+  byId('adminTab').hidden = !isAdmin;
+  byId('redeemInvite').hidden = true;
+  byId('redeemInvite').reset();
+  hideInviteCode();
+  for (const id of ['invitations', 'accounts']) byId(id).replaceChildren();
   byId('work').hidden = !csrf;
   byId('logout').hidden = !csrf;
   byId('login').hidden = Boolean(csrf);
@@ -213,7 +226,11 @@ async function refresh() {
   try {
     const jobs = await (await api('jobs')).json();
     if (version !== sessionVersion) return;
-    if (selection === viewVersion && activeJob && !jobs.some((job) => job.id === activeJob)) selectJob(null);
+    if (selection === viewVersion && activeJob && !jobs.some((job) => job.id === activeJob)) {
+      const administrating = byId('adminTab').getAttribute('aria-pressed') === 'true';
+      selectJob(null);
+      if (administrating) setActiveTab('admin');
+    }
     renderJobs(jobs);
     await refreshJob();
   } catch (error) {
@@ -226,7 +243,12 @@ async function refresh() {
   }
 }
 
-for (const tab of tabs) tab.addEventListener('click', () => setActiveTab(tab.dataset.tab));
+for (const tab of tabs) {
+  tab.addEventListener('click', () => {
+    setActiveTab(tab.dataset.tab);
+    if (tab.dataset.tab === 'admin') refreshAdmin().catch(showError);
+  });
+}
 byId('toggleSidebar').addEventListener('click', (event) => {
   const collapsed = byId('work').classList.toggle('collapsed');
   event.currentTarget.setAttribute('aria-expanded', String(!collapsed));
@@ -248,6 +270,122 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
   });
 }
 
+function jsonRequest(method, fields, verification = {}) {
+  return {method, headers: {'Content-Type': 'application/json', ...verification}, body: JSON.stringify(fields)};
+}
+
+function loginMode(enroll) {
+  message();
+  byId('login').hidden = enroll;
+  byId('redeemInvite').hidden = !enroll;
+  byId(enroll ? 'login' : 'redeemInvite').reset();
+}
+
+byId('showInvite').addEventListener('click', () => loginMode(true));
+byId('showLogin').addEventListener('click', () => loginMode(false));
+byId('redeemInvite').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  message();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type=submit]');
+  button.disabled = true;
+  try {
+    const fields = Object.fromEntries(new FormData(form));
+    fields.code = fields.code.trim();
+    await api('invitations/redeem', jsonRequest('POST', fields, {'X-PrismOCR-Login': '1'}));
+    loginMode(false);
+    byId('login').elements.login.value = fields.login;
+    byId('login').elements.password.focus();
+    message('Account created. Sign in with your new password.');
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function adminRow(text, action, method, endpoint, fields = {}) {
+  const row = document.createElement('li');
+  const description = document.createElement('span');
+  description.textContent = text;
+  row.append(description);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn';
+    button.textContent = action;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      message();
+      try {
+        await api(endpoint, jsonRequest(method, fields));
+        await refreshAdmin();
+      } catch (error) {
+        showError(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    row.append(button);
+  }
+  return row;
+}
+
+function counts(values) {
+  return Object.entries(values).map(([key, count]) => count + ' ' + key.replaceAll('_', ' ')).join(', ');
+}
+
+async function refreshAdmin() {
+  if (!isAdmin) return;
+  const version = sessionVersion;
+  const [accounts, invitations] = await Promise.all(['accounts', 'invitations'].map(async (resource) =>
+    (await api('admin/' + resource)).json()));
+  if (!isAdmin || version !== sessionVersion) return;
+  byId('accounts').replaceChildren(...accounts.map((account) => {
+    const endpoint = 'admin/accounts/' + encodeURIComponent(account.id);
+    const state = account.enabled ? 'active' : 'disabled';
+    const jobCounts = counts(account.jobs) || 'no jobs';
+    const errors = counts(account.errors);
+    const label = account.login + ' · ' + account.role + ' · ' + state + ' · ' +
+      jobCounts + ' · ' + account.files + ' files' + (errors ? ' · ' + errors : '');
+    return adminRow(label, account.role === 'user' && (account.enabled ? 'Disable' : 'Enable'),
+      'PATCH', endpoint, {enabled: !account.enabled});
+  }));
+  byId('invitations').replaceChildren(...invitations.map((invite) => {
+    const expires = new Date(invite.expires * 1000).toLocaleString();
+    return adminRow(invite.login + ' · ' + invite.status + ' · expires ' + expires,
+      invite.status === 'pending' && 'Revoke', 'DELETE', 'admin/invitations/' + encodeURIComponent(invite.id));
+  }));
+}
+
+byId('refreshAdmin').addEventListener('click', () => refreshAdmin().catch(showError));
+byId('issueInvite').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  message();
+  hideInviteCode();
+  const version = sessionVersion;
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    const fields = Object.fromEntries(new FormData(form));
+    const invite = await (await api('admin/invitations', jsonRequest('POST', fields))).json();
+    if (version !== sessionVersion || !isAdmin) return;
+    byId('inviteCode').value = invite.code;
+    byId('inviteSecret').hidden = false;
+    if (byId('adminTab').getAttribute('aria-pressed') === 'true') {
+      byId('inviteCode').focus();
+      byId('inviteCode').select();
+    }
+    form.reset();
+    await refreshAdmin();
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 byId('login').addEventListener('submit', async (event) => {
   event.preventDefault();
   message();
@@ -255,9 +393,9 @@ byId('login').addEventListener('submit', async (event) => {
   const button = form.querySelector('button');
   button.disabled = true;
   try {
-    setSession(await (await api('session', {method: 'POST', headers: {
-      'Content-Type': 'application/json', 'X-PrismOCR-Login': '1',
-    }, body: JSON.stringify(Object.fromEntries(new FormData(form)))})).json());
+    const fields = Object.fromEntries(new FormData(form));
+    const session = await api('session', jsonRequest('POST', fields, {'X-PrismOCR-Login': '1'}));
+    setSession(await session.json());
     form.reset();
     await refresh();
   } catch (error) {

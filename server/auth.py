@@ -2,6 +2,7 @@
 
 import getpass
 import hmac
+import json
 import secrets
 import time
 import uuid
@@ -20,6 +21,35 @@ SESSION_SECONDS = 8 * 60 * 60
 
 def csrf(token: str) -> str:
     return hmac.digest(token.encode(), b"prismocr-csrf-v1", "sha256").hex()
+
+
+async def authenticate_json(request: Request, *, browser_verification=False):
+    if browser_verification and request.headers.get("x-prismocr-login") != "1":
+        raise HTTPException(403, "Login verification required")
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(403 if browser_verification else 415, "JSON request required")
+    data = bytearray()
+    async for block in request.stream():
+        if len(data) + len(block) > 4096:
+            raise HTTPException(413, "Request too large")
+        data.extend(block)
+    try:
+        fields = json.loads(data)
+        if not isinstance(fields, dict):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "Invalid request data") from None
+    return fields
+
+
+def utf8_text(value, minimum, maximum):
+    if not isinstance(value, str) or not minimum <= len(value) <= maximum:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def verify_login(store: Store, login: str, password: str, client: str, clock=time.time):
@@ -47,9 +77,14 @@ def verify_login(store: Store, login: str, password: str, client: str, clock=tim
         return None
     token = secrets.token_urlsafe(32)
     with store.connection() as db:
-        db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (digest(token), account["id"], now + SESSION_SECONDS))
+        issued = db.execute(
+            """INSERT INTO sessions SELECT ?,id,? FROM accounts WHERE id=? AND enabled=1 AND password=?""",
+            (digest(token), now + SESSION_SECONDS, account["id"], account["password"]),
+        )
+        if not issued.rowcount:
+            return None
         db.execute("DELETE FROM login_limits WHERE key=?", (keys[0],))
-    return token
+    return token, account["role"]
 
 
 def principal(request: Request, *, mutation=False):

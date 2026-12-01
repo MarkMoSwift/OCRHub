@@ -32,6 +32,8 @@ def restore(store: Store, snapshot: Path):
         with candidate.connection() as db:
             if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError("Backup database failed integrity check")
+            if db.execute("PRAGMA user_version").fetchone()[0] >= 2:
+                db.execute("DELETE FROM invitations WHERE redeemed IS NULL")
             db.execute("DELETE FROM sessions")
             db.execute("UPDATE jobs SET state='queued',lease=NULL WHERE state='running'")
         candidate.purge()

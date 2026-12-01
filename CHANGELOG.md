@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Invitation-only regular accounts with one-time redemption, administrator-managed access, and retained usage counts.
+- SQLite schema upgrade for invitations while preserving existing accounts and job ownership.
+
 ### Changed
 
 - Adapted the upstream workspace to the authenticated CPU deployment for uploads, previews, downloads, and job logs.

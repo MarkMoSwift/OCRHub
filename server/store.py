@@ -37,7 +37,7 @@ class Store:
         self.ledger.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise RuntimeError(f"Unsupported database schema: {version}")
             db.executescript("""
                 BEGIN IMMEDIATE;
@@ -64,7 +64,13 @@ class Store:
                     slot INTEGER NOT NULL, name TEXT NOT NULL, suffix TEXT NOT NULL,
                     PRIMARY KEY(job_id, slot)
                 );
-                PRAGMA user_version=1;
+                CREATE TABLE IF NOT EXISTS invitations (
+                    id TEXT PRIMARY KEY, login TEXT NOT NULL, token TEXT UNIQUE NOT NULL,
+                    issued_by TEXT NOT NULL REFERENCES accounts(id), created REAL NOT NULL,
+                    expires REAL NOT NULL, redeemed REAL, revoked REAL
+                );
+                CREATE INDEX IF NOT EXISTS invitations_login ON invitations(login, expires);
+                PRAGMA user_version=2;
                 COMMIT;
             """)
 
@@ -124,6 +130,8 @@ class Store:
         with self.connection() as db:
             db.execute("DELETE FROM sessions WHERE expires<=?", (clock(),))
             db.execute("DELETE FROM login_limits WHERE expires<=?", (clock(),))
+            if db.execute("PRAGMA user_version").fetchone()[0] >= 2:
+                db.execute("DELETE FROM invitations WHERE expires<=?", (clock() - RETENTION,))
             expired = {row[0] for row in db.execute("SELECT id FROM jobs WHERE finished<=?", (clock() - RETENTION,))}
             present = {row[0] for row in db.execute("SELECT id FROM jobs")}
         for entry in self.ledger.iterdir():

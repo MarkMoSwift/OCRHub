@@ -2,6 +2,8 @@
 
 The authenticated Compose application serves `web/prismocr.html`, adapted from the upstream workspace. Its browser script calls the owner-scoped job, result, download, and log APIs under the configured URL prefix. The CPU Worker runs PP-OCRv5 mobile. See the [deployment README](../README.md) for this runtime.
 
+Schema 2 adds invitations without changing the account or job tables. Invitation codes are stored as digests. Enrollment consumes the invitation and creates a regular account in one SQLite transaction. Admin routes read account status and aggregate job metadata. Document operations use the existing owner-scoped job routes.
+
 ## Upstream architecture reference
 
 PaddleOCR-VL Local Web UI intentionally separates orchestration from inference. The host-side application remains small, while the compute-heavy OCR runtime stays in the upstream Docker image.
