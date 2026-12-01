@@ -11,6 +11,7 @@ COPY --chown=10001:10001 server ./server
 COPY --chown=10001:10001 web/prismocr.html web/prismocr.js web/styles.css ./web/
 COPY --chmod=0644 LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
 COPY --chmod=0644 LICENSES/MIT.txt /usr/share/doc/prismocr/LICENSES/MIT.txt
+RUN chmod 0755 /usr/share/doc/prismocr /usr/share/doc/prismocr/LICENSES
 USER 10001:10001
 CMD ["python", "-m", "uvicorn", "server.prismocr:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
 
@@ -23,5 +24,6 @@ COPY --chown=10001:10001 server ./server
 RUN python -m server.fetch_models
 COPY --chmod=0644 LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
 COPY --chmod=0644 LICENSES/MIT.txt /usr/share/doc/prismocr/LICENSES/MIT.txt
+RUN chmod 0755 /usr/share/doc/prismocr /usr/share/doc/prismocr/LICENSES
 USER 10001:10001
 CMD ["python", "-m", "uvicorn", "server.worker:app", "--uds", "/run/prismocr/worker.sock", "--no-proxy-headers"]
