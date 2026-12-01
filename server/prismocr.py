@@ -16,6 +16,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .auth import COOKIE, SESSION_SECONDS, csrf, principal, prompt_admin, verify_login
 from .engine import MAX_BYTES
@@ -204,7 +205,7 @@ def create_app(root=None, base=None, worker_client=None):
                     db.execute("INSERT INTO jobs(id,owner_id,state,created) VALUES (?,?,'queued',?)", (job_id, owner, time.time()))
                     db.executemany("INSERT INTO inputs VALUES (?,?,?,?)", records)
                 accepted = True
-        except HTTPException as error:
+        except StarletteHTTPException as error:
             if error.detail == "Request too large":
                 raise HTTPException(413, error.detail) from error
             raise
