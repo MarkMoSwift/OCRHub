@@ -459,3 +459,111 @@ select {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+
+/* Authenticated workspace additions to the upstream layout. */
+[hidden] {
+  display: none !important;
+}
+
+.sign-in {
+  display: grid;
+  gap: 14px;
+  max-width: 24rem;
+  margin: 2rem auto;
+}
+
+.sign-in h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.sign-in input {
+  width: 100%;
+  padding: 8px;
+  background: #0f1117;
+  border: 1px solid #2b3240;
+  border-radius: 6px;
+  color: inherit;
+}
+
+.workspace-message {
+  margin: 8px 16px;
+  color: #ffd0a6;
+}
+
+.workspace {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.workspace .jobs-list {
+  overflow: auto;
+}
+
+.workspace .jobs-list .item {
+  width: 100%;
+  color: inherit;
+  text-align: left;
+  margin-bottom: 6px;
+}
+
+.workspace .tab-panel {
+  overflow: auto;
+}
+
+.workspace .dropzone.drag-over {
+  border-color: #3b6ef5;
+}
+
+.workspace .outputs-grid {
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
+  min-height: 0;
+}
+
+.workspace .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workspace a.btn {
+  text-decoration: none;
+}
+
+.workspace .preview {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.workspace .logs-panel {
+  min-height: 0;
+}
+
+.workspace .log {
+  min-height: 3rem;
+  max-height: 8rem;
+  margin: 0;
+}
+
+@media (max-width: 800px) {
+  .workspace,
+  .workspace.collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    overflow: visible;
+  }
+
+  .workspace .jobs-list {
+    max-height: 11rem;
+  }
+
+  .workspace .outputs-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace .upload-controls,
+  .workspace .card-header {
+    flex-wrap: wrap;
+  }
+}

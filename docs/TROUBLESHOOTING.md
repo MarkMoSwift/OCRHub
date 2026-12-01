@@ -1,5 +1,9 @@
 # Troubleshooting
 
+For the authenticated Compose workspace, CPU is preselected and GPU is disabled. If the workspace assets fail to load under a prefix, forward that full prefix to Web and match it to `PRISMOCR_BASE_PATH`. For job failures, select the job and check its Logs panel. Service health and deployment commands are in the [deployment README](../README.md).
+
+## Upstream troubleshooting reference
+
 ## The page says Docker is not running
 
 Run `docker info` in the same user session that starts Uvicorn. Start Docker Desktop or the Docker daemon if that command fails.

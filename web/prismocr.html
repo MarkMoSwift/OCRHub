@@ -1,30 +1,98 @@
 <!doctype html>
 <html lang="en" data-base="__PRISMOCR_BASE__">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PrismOCR</title><link rel="stylesheet" href="__PRISMOCR_BASE__/static/styles.css">
-  <script src="__PRISMOCR_BASE__/static/prismocr.js" defer></script>
-</head>
-<body>
-  <header class="header"><h1>PrismOCR</h1><button id="logout" class="btn" hidden>Sign out</button></header>
-  <main class="main">
-    <form id="login" class="card">
-      <label>Login <input name="login" autocomplete="username" required maxlength="254"></label>
-      <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
-      <button class="btn" type="submit">Sign in</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PrismOCR</title>
+    <link rel="stylesheet" href="__PRISMOCR_BASE__/static/styles.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">PrismOCR</div>
+      <button class="btn" id="logout" type="button" hidden>Sign out</button>
+    </header>
+
+    <form id="login" class="card sign-in" hidden>
+      <h1>Sign in</h1>
+      <label>Login <input name="login" autocomplete="username" maxlength="254" required /></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
+      <button class="btn primary" type="submit">Sign in</button>
     </form>
-    <section id="work" hidden>
-      <form id="upload" class="card">
-        <label for="files">Images or scanned PDF</label>
-        <input id="files" name="files" type="file" accept=".png,.jpg,.jpeg,.pdf" multiple required>
-        <button class="btn" type="submit">Start OCR</button>
-      </form>
-      <section class="card"><h2>Jobs</h2><ul id="jobs"></ul></section>
-      <section id="selected" class="card" hidden>
-        <h2 id="state"></h2><button class="btn" id="remove">Delete job</button>
-        <a id="zip" hidden>Download ZIP</a><ul id="outputs"></ul><pre id="preview"></pre>
+    <p id="message" class="workspace-message" role="status" aria-live="polite" hidden></p>
+    <main class="layout workspace" id="work" hidden>
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <h2>History</h2>
+          <button class="btn icon" id="toggleSidebar" title="Toggle history" aria-label="Toggle history" aria-expanded="true" aria-controls="jobsList">⟨</button>
+        </div>
+        <div id="jobsList" class="jobs-list"></div>
+      </aside>
+
+      <section class="main">
+        <div class="tabs">
+          <button class="tab active" data-tab="upload">Upload</button>
+          <button class="tab" data-tab="results">Outputs & Preview</button>
+        </div>
+
+        <div id="tab-upload" class="tab-panel">
+          <form id="upload" class="card">
+            <h2>Upload</h2>
+            <div id="dropzone" class="dropzone">
+              Drag & drop files here
+              <span class="small">PDF / PNG / JPEG</span>
+              <input id="fileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Choose PDF, PNG or JPEG files" />
+            </div>
+            <div id="fileList" class="file-list"></div>
+            <div class="upload-controls">
+              <div class="upload-left">
+                <div class="model-box">
+                  <div class="model-label">Model</div>
+                  <div class="model-value">PP-OCRv5 mobile</div>
+                </div>
+                <div class="model-box">
+                  <label class="model-label" for="deviceSelect">Device</label>
+                  <select id="deviceSelect" class="device-select">
+                    <option value="cpu" selected>CPU</option>
+                    <option value="gpu" disabled>GPU (unavailable)</option>
+                  </select>
+                </div>
+              </div>
+              <button class="btn primary" id="startBtn" type="submit" disabled>Start OCR</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="tab-results" class="tab-panel hidden">
+          <div class="outputs-grid">
+            <section class="panel outputs-left">
+              <div class="card-header">
+                <h2>Outputs</h2>
+                <div class="actions">
+                  <button class="btn" id="downloadZipBtn" type="button" disabled>Download ZIP</button>
+                  <button class="btn" id="remove" type="button" disabled>Delete job</button>
+                </div>
+              </div>
+              <div id="outputsList" class="outputs-list"></div>
+            </section>
+            <section class="panel outputs-right">
+              <div class="card-header">
+                <h2>Preview</h2>
+                <div id="previewTitle" class="small">No file selected</div>
+              </div>
+              <pre id="previewArea" class="preview code"></pre>
+            </section>
+          </div>
+        </div>
+
+        <section class="card logs-panel hidden" id="logsPanel">
+          <div class="card-header">
+            <h2>Logs</h2>
+          </div>
+          <pre id="logArea" class="log"></pre>
+        </section>
       </section>
-    </section>
-    <p id="message" role="status" aria-live="polite"></p>
-  </main>
-</body>
+    </main>
+
+    <script src="__PRISMOCR_BASE__/static/prismocr.js" defer></script>
+  </body>
 </html>

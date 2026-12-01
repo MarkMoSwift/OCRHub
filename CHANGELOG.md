@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Adapted the upstream workspace to the authenticated CPU deployment for uploads, previews, downloads, and job logs.
+
 - Raised the minimum supported Python version to 3.11 (dropping EOL Python 3.10).
 - Updated runtime and development dependencies (`fastapi`, `uvicorn`, `python-multipart`, `httpx2`, `pytest`, and `ruff`).
 

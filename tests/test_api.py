@@ -32,6 +32,21 @@ def test_prefixed_readiness(client):
     assert client.get("/test/ocr/", follow_redirects=False).status_code == 200
 
 
+@pytest.mark.parametrize("base", ["", "/test/ocr"])
+def test_workspace_assets_and_cpu_controls(tmp_path, base):
+    with TestClient(create_app(tmp_path, base)) as client:
+        response = client.get(base + "/")
+        assert response.status_code == 200
+        page = response.text
+        assert f'data-base="{base}"' in page
+        assert f'href="{base}/static/styles.css"' in page
+        assert f'src="{base}/static/prismocr.js"' in page
+        assert '<option value="cpu" selected>' in page
+        assert '<option value="gpu" disabled>' in page
+        for asset in ("prismocr.js", "styles.css"):
+            assert client.get(f"{base}/static/{asset}").status_code == 200
+
+
 def test_login_requires_non_form_request(client):
     assert client.post("/test/ocr/api/session", data={"login": "admin"}).status_code == 403
 

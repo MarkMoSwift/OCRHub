@@ -1,6 +1,6 @@
 # PrismOCR
 
-Self-hosted CPU OCR for images and scanned PDFs. The Web interface provides job history, page text, TXT downloads, and ZIP downloads. PrismOCR is derived from [PaddleOCR-VL Local Web UI](https://github.com/egore4606/paddle-ocr-ui). The original MIT copyright and permission notice are retained in [LICENSE](LICENSE).
+Self-hosted CPU OCR for images and scanned PDFs. The Web interface uses the upstream workspace layout for job history, uploads, page text, TXT and ZIP downloads, and owner-only job logs. CPU is selected by default and the GPU choice is disabled. PrismOCR is derived from [PaddleOCR-VL Local Web UI](https://github.com/egore4606/paddle-ocr-ui). The original MIT copyright and permission notice are retained in [LICENSE](LICENSE).
 
 ## Start locally
 
