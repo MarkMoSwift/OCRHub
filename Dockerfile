@@ -7,8 +7,8 @@ RUN groupadd -g 10001 prismocr && useradd -u 10001 -g 10001 -M prismocr \
 FROM common AS web
 COPY server/web.lock /tmp/requirements.txt
 RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r /tmp/requirements.txt
-COPY server ./server
-COPY web/prismocr.html web/prismocr.js web/styles.css ./web/
+COPY --chown=10001:10001 server ./server
+COPY --chown=10001:10001 web/prismocr.html web/prismocr.js web/styles.css ./web/
 USER 10001:10001
 CMD ["python", "-m", "uvicorn", "server.prismocr:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
 
@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 COPY server/worker.lock /tmp/requirements.txt
 RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r /tmp/requirements.txt
-COPY server ./server
+COPY --chown=10001:10001 server ./server
 RUN python -m server.fetch_models
 USER 10001:10001
 CMD ["python", "-m", "uvicorn", "server.worker:app", "--uds", "/run/prismocr/worker.sock", "--no-proxy-headers"]
