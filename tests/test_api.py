@@ -1,5 +1,7 @@
 """Exercise the PrismOCR Web entry point and its ownership checks."""
 
+import time
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -63,3 +65,26 @@ def test_expired_and_disabled_sessions_cannot_read_jobs(client):
     with client.app.state.store.connection() as db:
         db.execute("UPDATE accounts SET enabled=0")
     assert client.get(base + "/jobs").status_code == 401
+
+
+def test_worker_timeout_records_terminal_failure(tmp_path):
+    def worker_reply(request):
+        assert 1 <= float(request.url.params["seconds"]) <= 85
+        return httpx.Response(504)
+
+    worker = httpx.AsyncClient(base_url="http://worker", transport=httpx.MockTransport(worker_reply))
+    app = create_app(tmp_path, worker_client=worker)
+    with TestClient(app) as client:
+        create_admin(app.state.store, "admin", "test-password-123")
+        login = client.post(
+            "/api/session", json={"login": "admin", "password": "test-password-123"}, headers={"X-PrismOCR-Login": "1"}
+        )
+        csrf = {"X-CSRF-Token": login.json()["csrf"]}
+        queued = client.post("/api/jobs", files={"files": ("page.png", b"\x89PNG\r\n\x1a\n")}, headers=csrf)
+        for _ in range(20):
+            job = client.get(queued.headers["location"]).json()
+            if job["state"] == "failed":
+                break
+            time.sleep(0.1)
+        assert job["error"] == "OCR timed out"
+        assert job["attempt"] == 1

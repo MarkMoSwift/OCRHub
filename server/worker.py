@@ -27,8 +27,8 @@ def ready():
 
 
 @app.post("/recognize")
-async def recognize(request: Request, extension: str, pages: int):
-    if extension not in {".pdf", ".png", ".jpg", ".jpeg"} or not 1 <= pages <= MAX_PAGES:
+async def recognize(request: Request, extension: str, pages: int, seconds: float):
+    if extension not in {".pdf", ".png", ".jpg", ".jpeg"} or not 1 <= pages <= MAX_PAGES or not 1 <= seconds <= 85:
         raise HTTPException(400, "Unsupported input")
     async with slot:
         with tempfile.TemporaryDirectory() as folder:
@@ -52,11 +52,13 @@ async def recognize(request: Request, extension: str, pages: int):
                 start_new_session=True,
             )
             try:
-                stdout, _ = await asyncio.wait_for(process.communicate(), 85)
-            except (TimeoutError, asyncio.CancelledError):
+                stdout, _ = await asyncio.wait_for(process.communicate(), seconds)
+            except (TimeoutError, asyncio.CancelledError) as error:
                 with suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
                 await process.wait()
+                if isinstance(error, TimeoutError):
+                    raise HTTPException(504, "Worker deadline exceeded") from None
                 raise
             if process.returncode:
                 raise HTTPException(422, "The document could not be processed")

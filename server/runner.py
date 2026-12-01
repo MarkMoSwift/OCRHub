@@ -24,7 +24,8 @@ async def process(store, worker, job):
     remaining = MAX_PAGES
     with store.connection() as db:
         inputs = db.execute("SELECT * FROM inputs WHERE job_id=? ORDER BY slot", (job_id,)).fetchall()
-    async with asyncio.timeout(90):
+    deadline = asyncio.get_running_loop().time() + 90
+    async with asyncio.timeout_at(deadline):
         for item in inputs:
 
             async def chunks(slot=item["slot"]):
@@ -32,9 +33,16 @@ async def process(store, worker, job):
                     while data := stream.read(128 * 1024):
                         yield data
 
+            seconds = min(85, deadline - asyncio.get_running_loop().time())
+            if seconds < 1:
+                raise TimeoutError
             response = await worker.post(
-                "/recognize", params={"extension": item["suffix"], "pages": remaining}, content=chunks()
+                "/recognize",
+                params={"extension": item["suffix"], "pages": remaining, "seconds": seconds},
+                content=chunks(),
             )
+            if response.status_code == 504:
+                raise TimeoutError
             if response.status_code in (400, 413, 422):
                 raise InvalidDocument
             response.raise_for_status()
