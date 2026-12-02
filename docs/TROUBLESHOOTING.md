@@ -6,6 +6,10 @@ For the authenticated Compose workspace, CPU is preselected and GPU is disabled.
 
 Use a browser session over HTTPS or loopback and grant clipboard access when prompted. If the button cannot read the clipboard, click the Upload page and press **Ctrl+V** or **⌘V** with a copied PNG or JPEG image.
 
+## The theme choice resets after reopening
+
+Allow site storage for this deployment URL to keep your choice between visits. Choose **Auto** to follow your system appearance.
+
 ## An invitation cannot be accepted
 
 Check that the recipient uses the intended login and current code. The code expires after 24 hours and works once. An administrator can revoke a pending code and create a replacement. Restoring a backup invalidates unused codes. A disabled account needs to be re-enabled by an administrator and must sign in again.

@@ -46,6 +46,8 @@ The administration panel shows account status, counts for retained jobs and file
 
 Copy a PNG or JPEG image or take a screenshot. On the **Upload** page, click **Paste image** or press **Ctrl+V** (**⌘V** on macOS). The image appears in the pending file list. Select **Start OCR** to upload it with the other selected files.
 
+Use the sun or moon button in the header to choose **Day**, **Night**, or **Auto**. Auto follows your system appearance. The choice is saved in your browser for this deployment URL.
+
 ## Runtime and storage
 
 The non-root Web container keeps SQLite, session state, inputs, and results in its data volume. The separate CPU Worker uses a private Unix socket and has no network access or public port. It uses Poppler for PDF rasterization and PP-OCRv5 mobile over ONNX Runtime. The build downloads two versioned weights and verifies their SHA-256 values. The first build requires network access to public image, package, and model sources. Runtime OCR works offline once the images and model weights are present.

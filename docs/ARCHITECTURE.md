@@ -4,6 +4,8 @@ The authenticated Compose application serves `web/prismocr.html`, adapted from t
 
 The Upload page adds pasted PNG and JPEG images to the same pending file list as selected files. The existing multipart job endpoint checks the files when the user starts OCR.
 
+The theme setting is stored in the browser for each deployment prefix. Auto uses the browser's system color preference.
+
 Schema 2 adds invitations without changing the account or job tables. Invitation codes are stored as digests. Enrollment consumes the invitation and creates a regular account in one SQLite transaction. Admin routes read account status and aggregate job metadata. Document operations use the existing owner-scoped job routes.
 
 ## Upstream architecture reference

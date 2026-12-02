@@ -15,6 +15,48 @@ let previewVersion = 0;
 let uploading = false;
 const clipboardImageExtensions = new Map([['image/png', 'png'], ['image/jpeg', 'jpg']]);
 
+const themePicker = byId('themePicker');
+const themeButton = themePicker.querySelector('summary');
+const themeChoices = [...themePicker.querySelectorAll('input[name="theme"]')];
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themeStorageKey = 'ocrhub:theme:' + base;
+let theme = 'auto';
+try {
+  const saved = localStorage.getItem(themeStorageKey);
+  if (themeChoices.some((choice) => choice.value === saved)) theme = saved;
+} catch {
+  // Browsers that block storage can still change the theme for this page.
+}
+
+function applyTheme() {
+  const appearance = theme === 'auto' ? (systemDark.matches ? 'night' : 'day') : theme;
+  document.documentElement.dataset.appearance = appearance;
+  for (const choice of themeChoices) choice.checked = choice.value === theme;
+}
+
+themePicker.addEventListener('change', ({target}) => {
+  theme = target.value;
+  applyTheme();
+  try {
+    localStorage.setItem(themeStorageKey, theme);
+  } catch {
+    // The active choice still applies until the page is reopened.
+  }
+  themePicker.open = false;
+  themeButton.focus();
+});
+themePicker.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !themePicker.open) return;
+  event.preventDefault();
+  themePicker.open = false;
+  themeButton.focus();
+});
+document.addEventListener('click', (event) => {
+  if (!themePicker.contains(event.target)) themePicker.open = false;
+});
+systemDark.addEventListener('change', applyTheme);
+applyTheme();
+
 function message(text = '') {
   byId('message').textContent = text;
   byId('message').hidden = !text;

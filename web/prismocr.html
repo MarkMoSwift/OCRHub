@@ -7,20 +7,32 @@
     <link rel="stylesheet" href="__PRISMOCR_BASE__/static/styles.css" />
   </head>
   <body>
-    <header class="header">
-      <div class="title">PrismOCR</div>
-      <button class="btn" id="logout" type="button" hidden>Sign out</button>
+    <header class="header workspace-header">
+      <h1 class="title">PrismOCR</h1>
+      <div class="header-actions">
+        <button class="btn" id="logout" type="button" hidden>Sign out</button>
+        <details class="theme-picker" id="themePicker">
+          <summary class="btn" aria-label="Color theme" title="Color theme">
+            <span class="sun" aria-hidden="true">☀</span><span class="moon" aria-hidden="true">☾</span>
+          </summary>
+          <div class="theme-options" role="group" aria-label="Theme preference">
+            <label><input type="radio" name="theme" value="day" /> Day</label>
+            <label><input type="radio" name="theme" value="night" /> Night</label>
+            <label><input type="radio" name="theme" value="auto" checked /> Auto</label>
+          </div>
+        </details>
+      </div>
     </header>
 
     <form id="login" class="card sign-in" hidden>
-      <h1>Sign in</h1>
+      <h2>Sign in</h2>
       <label>Login <input name="login" autocomplete="username" maxlength="254" required /></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
       <button class="btn primary" type="submit">Sign in</button>
       <button class="btn" id="showInvite" type="button">Use an invitation</button>
     </form>
     <form id="redeemInvite" class="card sign-in" hidden>
-      <h1>Accept invitation</h1>
+      <h2>Accept invitation</h2>
       <label>Invited login <input name="login" autocomplete="username" maxlength="254" required /></label>
       <label>Invitation code <input name="code" autocomplete="off" maxlength="43" required /></label>
       <label>New password <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required /></label>
