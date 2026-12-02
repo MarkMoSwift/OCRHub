@@ -8,9 +8,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Invitation-only regular accounts with one-time redemption, administrator-managed access, and retained usage counts.
 - SQLite schema upgrade for invitations while preserving existing accounts and job ownership.
+- Paste PNG and JPEG images into the Upload page by button or keyboard shortcut.
 
 ### Changed
 
+- Give the Model and Device controls matching card heights.
 - Adapted the upstream workspace to the authenticated CPU deployment for uploads, previews, downloads, and job logs.
 
 - Raised the minimum supported Python version to 3.11 (dropping EOL Python 3.10).

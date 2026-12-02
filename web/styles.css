@@ -515,6 +515,33 @@ select {
   border-color: #3b6ef5;
 }
 
+.paste-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.paste-controls .small {
+  margin-top: 0;
+}
+
+.workspace .upload-left {
+  align-items: stretch;
+}
+
+.workspace .model-value,
+.workspace .device-select {
+  min-height: 32px;
+  margin-top: 4px;
+}
+
+.workspace .model-value {
+  display: flex;
+  align-items: center;
+}
+
 .workspace .outputs-grid {
   grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
   min-height: 0;

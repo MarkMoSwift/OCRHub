@@ -2,6 +2,10 @@
 
 For the authenticated Compose workspace, CPU is preselected and GPU is disabled. If the workspace assets fail to load under a prefix, forward that full prefix to Web and match it to `PRISMOCR_BASE_PATH`. For job failures, select the job and check its Logs panel. Service health and deployment commands are in the [deployment README](../README.md).
 
+## The Paste image button cannot read the clipboard
+
+Use a browser session over HTTPS or loopback and grant clipboard access when prompted. If the button cannot read the clipboard, click the Upload page and press **Ctrl+V** or **⌘V** with a copied PNG or JPEG image.
+
 ## An invitation cannot be accepted
 
 Check that the recipient uses the intended login and current code. The code expires after 24 hours and works once. An administrator can revoke a pending code and create a replacement. Restoring a backup invalidates unused codes. A disabled account needs to be re-enabled by an administrator and must sign in again.

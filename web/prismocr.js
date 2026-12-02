@@ -13,6 +13,7 @@ let sessionVersion = 0;
 let viewVersion = 0;
 let previewVersion = 0;
 let uploading = false;
+const clipboardImageExtensions = new Map([['image/png', 'png'], ['image/jpeg', 'jpg']]);
 
 function message(text = '') {
   byId('message').textContent = text;
@@ -254,6 +255,57 @@ byId('toggleSidebar').addEventListener('click', (event) => {
   event.currentTarget.setAttribute('aria-expanded', String(!collapsed));
   event.currentTarget.textContent = collapsed ? '⟩' : '⟨';
 });
+function uploadIsOpen() {
+  return Boolean(csrf) && !byId('tab-upload').classList.contains('hidden');
+}
+
+function addClipboardImages(images) {
+  const pasted = images.map((image, index) => new File(
+    [image], `clipboard-${Date.now()}-${index + 1}.${clipboardImageExtensions.get(image.type)}`,
+    {type: image.type}
+  ));
+  files = [...files, ...pasted];
+  renderFiles();
+  message();
+}
+
+byId('pasteImage').addEventListener('click', async (event) => {
+  if (!uploadIsOpen()) return;
+  const button = event.currentTarget;
+  const version = sessionVersion;
+  const fallback = 'Use Ctrl+V or ⌘V on the Upload page to paste an image.';
+  if (!navigator.clipboard?.read) {
+    message(fallback);
+    return;
+  }
+  button.disabled = true;
+  try {
+    const items = await navigator.clipboard.read();
+    const images = [];
+    for (const item of items) {
+      const type = item.types.find((type) => clipboardImageExtensions.has(type));
+      if (type) images.push(await item.getType(type));
+    }
+    if (version !== sessionVersion || !uploadIsOpen()) return;
+    if (images.length) addClipboardImages(images);
+    else message('Copy a PNG or JPEG image and try again.');
+  } catch {
+    if (version === sessionVersion && uploadIsOpen()) message(fallback);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.addEventListener('paste', (event) => {
+  if (!uploadIsOpen() || event.target.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
+  const images = [...(event.clipboardData?.files ?? [])].filter(
+    (file) => clipboardImageExtensions.has(file.type)
+  );
+  if (!images.length) return;
+  event.preventDefault();
+  addClipboardImages(images);
+});
+
 byId('fileInput').addEventListener('change', (event) => {
   files = [...event.currentTarget.files];
   event.currentTarget.value = '';

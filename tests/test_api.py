@@ -43,6 +43,7 @@ def test_workspace_assets_and_cpu_controls(tmp_path, base):
         assert f'src="{base}/static/prismocr.js"' in page
         assert '<option value="cpu" selected>' in page
         assert '<option value="gpu" disabled>' in page
+        assert 'id="pasteImage" type="button"' in page
         for asset in ("prismocr.js", "styles.css"):
             assert client.get(f"{base}/static/{asset}").status_code == 200
 
