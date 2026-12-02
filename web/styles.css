@@ -531,10 +531,15 @@ select {
   align-items: stretch;
 }
 
+.workspace .model-box {
+  display: grid;
+  grid-template-rows: auto minmax(32px, auto);
+  gap: 4px;
+}
+
 .workspace .model-value,
 .workspace .device-select {
-  min-height: 32px;
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .workspace .model-value {
