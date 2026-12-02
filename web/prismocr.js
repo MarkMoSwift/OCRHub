@@ -6,6 +6,7 @@ let csrf = '';
 let isAdmin = false;
 let activeJob = null;
 let activeOutput = null;
+let previewText = null;
 let renderedResult = '';
 let files = [];
 let timer;
@@ -83,9 +84,47 @@ function setActiveTab(name) {
 function clearPreview() {
   previewVersion++;
   activeOutput = null;
+  previewText = null;
   byId('previewTitle').textContent = 'No file selected';
-  byId('previewArea').textContent = '';
+  renderPreviewText();
 }
+
+function renderPreviewText() {
+  let nextPage = 1;
+  const text = previewText ?? '';
+  byId('previewArea').textContent = byId('includePageNumbers').checked ? text :
+    text.replace(/(^|\r?\n\r?\n)--- Page ([1-9]\d*) ---\r?\n/g, (line, separator, page) => {
+      if (Number(page) !== nextPage) return line;
+      nextPage++;
+      return separator;
+    });
+  byId('copyPreview').disabled = !byId('previewArea').textContent.trim();
+  byId('copyStatus').hidden = true;
+}
+
+byId('includePageNumbers').addEventListener('change', () => {
+  if (previewText !== null) renderPreviewText();
+});
+byId('copyPreview').addEventListener('click', async () => {
+  const area = byId('previewArea');
+  const version = previewVersion;
+  if (byId('copyPreview').disabled) return;
+  const status = byId('copyStatus');
+  try {
+    await navigator.clipboard.writeText(area.textContent);
+    if (version !== previewVersion) return;
+    status.textContent = 'Copied.';
+  } catch {
+    if (version !== previewVersion) return;
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(area);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    status.textContent = 'Text selected. Press Ctrl+C or ⌘C to copy.';
+  }
+  status.hidden = false;
+});
 
 function selectJob(id) {
   viewVersion++;
@@ -196,11 +235,16 @@ async function previewOutput(jobId, slot, name) {
   const version = viewVersion;
   const preview = ++previewVersion;
   activeOutput = slot;
+  previewText = null;
+  renderPreviewText();
   byId('previewTitle').textContent = name;
   byId('previewArea').textContent = 'Loading…';
   try {
     const text = await (await api('jobs/' + jobId + '/text/' + slot)).text();
-    if (version === viewVersion && preview === previewVersion) byId('previewArea').textContent = text;
+    if (version === viewVersion && preview === previewVersion) {
+      previewText = text;
+      renderPreviewText();
+    }
   } catch (error) {
     if (version === viewVersion && preview === previewVersion) {
       clearPreview();
@@ -254,6 +298,10 @@ async function refreshJob() {
     if (renderedResult !== result) {
       renderOutputs(job);
       renderedResult = result;
+      const firstFile = job.files[0];
+      if (job.state === 'succeeded' && activeOutput === null && firstFile) {
+        void previewOutput(job.id, firstFile.slot, firstFile.name);
+      }
     }
     const lines = [logs.status, logs.error, ...logs.events].filter(Boolean).join('\n');
     if (byId('logArea').textContent !== lines) byId('logArea').textContent = lines;

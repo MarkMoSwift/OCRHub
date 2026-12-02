@@ -635,6 +635,20 @@ select {
   overflow-wrap: anywhere;
 }
 
+.preview-controls {
+  align-items: center;
+}
+
+.preview-controls label {
+  flex-direction: row;
+  align-items: center;
+}
+
+.outputs-right #previewTitle {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
 .workspace .logs-panel {
   min-height: 0;
 }

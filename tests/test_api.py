@@ -46,6 +46,8 @@ def test_workspace_assets_and_cpu_controls(tmp_path, base):
         assert 'id="pasteImage" type="button"' in page
         assert '<h1 class="title">PrismOCR</h1>' in page
         assert 'id="themePicker"' in page
+        assert 'id="includePageNumbers" type="checkbox" />' in page
+        assert 'id="copyPreview" type="button" disabled' in page
         for asset in ("prismocr.js", "styles.css"):
             assert client.get(f"{base}/static/{asset}").status_code == 200
 

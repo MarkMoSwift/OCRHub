@@ -103,8 +103,13 @@
             <section class="panel outputs-right">
               <div class="card-header">
                 <h2>Preview</h2>
-                <div id="previewTitle" class="small">No file selected</div>
+                <div class="actions preview-controls">
+                  <label><input id="includePageNumbers" type="checkbox" /> Include page numbers</label>
+                  <button class="btn" id="copyPreview" type="button" disabled>Copy text</button>
+                </div>
               </div>
+              <div id="previewTitle" class="small">No file selected</div>
+              <span id="copyStatus" class="small" role="status" hidden></span>
               <pre id="previewArea" class="preview code"></pre>
             </section>
           </div>

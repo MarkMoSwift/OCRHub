@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - SQLite schema upgrade for invitations while preserving existing accounts and job ownership.
 - Paste PNG and JPEG images into the Upload page by button or keyboard shortcut.
 - Choose Day, Night, or Auto from the header. Auto follows the system appearance.
+- Open the first result after OCR completes. Copy plain text from Preview and optionally include page labels.
 
 ### Changed
 
