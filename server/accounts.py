@@ -74,6 +74,7 @@ async def change_enabled(request: Request, account_id: str):
             raise HTTPException(404, "User account not found")
         if not enabled:
             db.execute("DELETE FROM sessions WHERE owner_id=?", (account_id,))
+            db.execute("UPDATE api_keys SET revoked=? WHERE owner_id=? AND revoked IS NULL", (time.time(), account_id))
     return Response(status_code=204)
 
 

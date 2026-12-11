@@ -8,6 +8,8 @@ The theme setting is stored in the browser for each deployment prefix. Auto uses
 
 Schema 2 adds invitations without changing the account or job tables. Invitation codes are stored as digests. Enrollment consumes the invitation and creates a regular account in one SQLite transaction. Admin routes read account status and aggregate job metadata. Document operations use the existing owner-scoped job routes.
 
+The worker checks uploaded PNG and JPEG dimensions before full decoding and downsizes images to a 2,000-pixel long edge before building the OCR input array. It applies the image orientation to the working copy and keeps a separate 4-million-pixel limit for PDF page rendering.
+
 ## Upstream architecture reference
 
 PaddleOCR-VL Local Web UI intentionally separates orchestration from inference. The host-side application remains small, while the compute-heavy OCR runtime stays in the upstream Docker image.

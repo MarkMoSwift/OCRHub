@@ -1,13 +1,14 @@
 """Bridge owned SQLite work to the isolated OCR worker."""
 
 import asyncio
+import base64
 import logging
 import time
 import zipfile
 
 import httpx
 
-from .engine import MAX_PAGES
+from .engine import MAX_BYTES, MAX_PAGES
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +47,8 @@ async def process(store, worker, job):
             if response.status_code in (400, 413, 422):
                 raise InvalidDocument
             response.raise_for_status()
-            pages = response.json()["pages"]
+            recognized = response.json()
+            pages = recognized["pages"]
             if (
                 not isinstance(pages, list)
                 or not 1 <= len(pages) <= remaining
@@ -58,6 +60,14 @@ async def process(store, worker, job):
                 "\n\n".join(f"--- Page {index} ---\n{page}" for index, page in enumerate(pages, 1)) + "\n",
                 encoding="utf-8",
             )
+            encoded = recognized.get("searchable_pdf")
+            if item["suffix"] == ".pdf" and isinstance(encoded, str) and len(encoded) <= 4 * ((MAX_BYTES + 2) // 3):
+                try:
+                    pdf = base64.b64decode(encoded, validate=True)
+                except ValueError:
+                    pdf = b""
+                if len(pdf) <= MAX_BYTES and pdf.startswith(b"%PDF-"):
+                    (results / f"{item['slot']}.pdf").write_bytes(pdf)
             with (results / "job.log").open("a", encoding="utf-8") as events:
                 events.write(f"Input {item['slot'] + 1}: recognized {len(pages)} pages\n")
     with zipfile.ZipFile(results / "results.zip", "w", zipfile.ZIP_DEFLATED) as archive:

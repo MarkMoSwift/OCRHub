@@ -22,6 +22,7 @@ COPY server/worker.lock /tmp/requirements.txt
 RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r /tmp/requirements.txt
 COPY --chown=10001:10001 server ./server
 RUN python -m server.fetch_models
+RUN python -m server.fetch_export_font
 COPY --chmod=0644 LICENSE THIRD_PARTY.md /usr/share/doc/prismocr/
 COPY --chmod=0644 LICENSES/MIT.txt /usr/share/doc/prismocr/LICENSES/MIT.txt
 RUN chmod 0755 /usr/share/doc/prismocr /usr/share/doc/prismocr/LICENSES

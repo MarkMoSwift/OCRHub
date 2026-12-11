@@ -8,12 +8,15 @@ import re
 import subprocess
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 MAX_PAGES = 10
 MAX_PIXELS = 4_000_000
+MAX_IMAGE_INPUT_PIXELS = 16_000_000
+MAX_IMAGE_SIDE = 2000
 MAX_BYTES = 20 * 1024 * 1024
 MODEL_HASHES = {
     "ch_PP-OCRv5_det_mobile.onnx": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
@@ -35,9 +38,12 @@ def open_image(path, expected=None):
     with Image.open(path) as image:
         if expected and image.format != expected:
             raise ValueError("Unexpected image format")
-        if image.width * image.height > MAX_PIXELS or getattr(image, "n_frames", 1) != 1:
+        max_pixels = MAX_IMAGE_INPUT_PIXELS if expected else MAX_PIXELS
+        if image.width * image.height > max_pixels or getattr(image, "n_frames", 1) != 1:
             raise ValueError("Image exceeds limits")
-        image.load()
+        if expected:
+            image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS)
+            ImageOps.exif_transpose(image, in_place=True)
         return image.convert("RGB")
 
 
@@ -72,7 +78,7 @@ def pdf_images(path: Path, scratch: Path, available_pages: int):
         image_path.unlink()
 
 
-def recognize(path, extension, max_pages):
+def recognize(path, extension, max_pages, searchable_path=None):
     import cv2
     import numpy as np
     from rapidocr import EngineType, LangDet, LangRec, ModelType, OCRVersion, RapidOCR
@@ -102,14 +108,30 @@ def recognize(path, extension, max_pages):
             else (open_image(path, "PNG" if extension == ".png" else "JPEG"),)
         )
         pages = []
+        observations = []
         for image in images:
             result = engine(cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR), use_cls=False)
             text = "\n".join(result.txts or ())
             if len(text) > 100_000:
                 raise ValueError("OCR result exceeds the output limit")
             pages.append(text)
+            if searchable_path is not None:
+                boxes = result.boxes if result.boxes is not None else ()
+                observations.append((image.size, list(zip(result.txts or (), boxes, strict=True))))
+        if searchable_path is not None:
+            checkpoint = searchable_path.with_suffix(".json.tmp")
+            checkpoint.write_text(json.dumps(pages, ensure_ascii=False), encoding="utf-8")
+            checkpoint.replace(searchable_path.with_suffix(".json"))
+            from pypdf.errors import PyPdfError
+
+            from .searchable_pdf import write_searchable_pdf
+
+            # The optional export must not invalidate text already recognized.
+            with suppress(OSError, ValueError, PyPdfError):
+                write_searchable_pdf(path, searchable_path, observations)
         return pages
 
 
 if __name__ == "__main__":
-    print(json.dumps(recognize(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])), ensure_ascii=False))
+    export = Path(sys.argv[4]) if len(sys.argv) > 4 else None
+    print(json.dumps(recognize(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), export), ensure_ascii=False))

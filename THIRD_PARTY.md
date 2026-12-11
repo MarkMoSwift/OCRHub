@@ -10,3 +10,4 @@
 | ch_PP-OCRv5_rec_mobile.onnx | 5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5 |
 
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) is MIT. Python package versions and their packaged notices are recorded in the lock files and each distribution's metadata. Debian package copyright files, including the Poppler package notices, are installed under `/usr/share/doc` in the container images.
+- Searchable PDF export uses [pypdf](https://pypi.org/project/pypdf/6.21.4/) and [ReportLab](https://pypi.org/project/reportlab/4.4.9/), both BSD-licensed. The Worker downloads the [Noto Sans CJK font](https://github.com/notofonts/noto-cjk/releases/tag/Sans2.004) at build time and retains the accompanying SIL Open Font License at `/opt/ocrhub-fonts/LICENSE`. The font may be embedded in generated PDFs.

@@ -70,8 +70,14 @@ function hideInviteCode() {
   byId('inviteSecret').hidden = true;
 }
 
+function hideApiKey() {
+  byId('newApiKey').value = '';
+  byId('apiKeySecret').hidden = true;
+}
+
 function setActiveTab(name) {
   if (name !== 'admin') hideInviteCode();
+  if (name !== 'keys') hideApiKey();
   for (const tab of tabs) {
     const selected = tab.dataset.tab === name;
     tab.classList.toggle('active', selected);
@@ -172,7 +178,9 @@ function setSession(session) {
   byId('redeemInvite').hidden = true;
   byId('redeemInvite').reset();
   hideInviteCode();
-  for (const id of ['invitations', 'accounts']) byId(id).replaceChildren();
+  hideApiKey();
+  byId('createApiKey').reset();
+  for (const id of ['invitations', 'accounts', 'apiKeys']) byId(id).replaceChildren();
   byId('work').hidden = !csrf;
   byId('logout').hidden = !csrf;
   byId('login').hidden = Boolean(csrf);
@@ -255,7 +263,7 @@ async function previewOutput(jobId, slot, name) {
 
 function renderOutputs(job) {
   if (activeOutput !== null && job.state !== 'succeeded') clearPreview();
-  const rows = job.files.map(({name, slot}) => {
+  const rows = job.files.map(({name, slot, searchable_pdf: searchablePdf}) => {
     const row = document.createElement('div');
     row.className = 'item';
     const label = document.createElement('span');
@@ -276,6 +284,14 @@ function renderOutputs(job) {
       download.textContent = 'TXT';
       download.setAttribute('aria-label', 'Download TXT for ' + name);
       actions.append(preview, download);
+      if (searchablePdf) {
+        const pdf = document.createElement('a');
+        pdf.className = 'btn';
+        pdf.href = path('jobs/' + job.id + '/searchable-pdf/' + slot);
+        pdf.textContent = 'Searchable PDF';
+        pdf.setAttribute('aria-label', 'Download searchable PDF for ' + name);
+        actions.append(pdf);
+      }
       row.append(actions);
     }
     return row;
@@ -318,9 +334,9 @@ async function refresh() {
     const jobs = await (await api('jobs')).json();
     if (version !== sessionVersion) return;
     if (selection === viewVersion && activeJob && !jobs.some((job) => job.id === activeJob)) {
-      const administrating = byId('adminTab').getAttribute('aria-pressed') === 'true';
+      const openTab = tabs.find((tab) => tab.getAttribute('aria-pressed') === 'true')?.dataset.tab;
       selectJob(null);
-      if (administrating) setActiveTab('admin');
+      if (openTab === 'admin' || openTab === 'keys') setActiveTab(openTab);
     }
     renderJobs(jobs);
     await refreshJob();
@@ -338,6 +354,7 @@ for (const tab of tabs) {
   tab.addEventListener('click', () => {
     setActiveTab(tab.dataset.tab);
     if (tab.dataset.tab === 'admin') refreshAdmin().catch(showError);
+    if (tab.dataset.tab === 'keys') refreshApiKeys().catch(showError);
   });
 }
 byId('toggleSidebar').addEventListener('click', (event) => {
@@ -476,6 +493,90 @@ function adminRow(text, action, method, endpoint, fields = {}) {
 function counts(values) {
   return Object.entries(values).map(([key, count]) => count + ' ' + key.replaceAll('_', ' ')).join(', ');
 }
+
+async function refreshApiKeys() {
+  const version = sessionVersion;
+  const keys = await (await api('keys')).json();
+  if (version !== sessionVersion) return;
+  byId('apiKeysEmpty').hidden = keys.length !== 0;
+  byId('apiKeys').replaceChildren(...keys.map((key) => {
+    const row = document.createElement('li');
+    const form = document.createElement('form');
+    form.className = 'admin-form';
+    const name = document.createElement('input');
+    name.value = key.name;
+    name.maxLength = 80;
+    name.required = true;
+    name.setAttribute('aria-label', 'API key name');
+    const rename = document.createElement('button');
+    rename.className = 'btn';
+    rename.textContent = 'Rename';
+    const revoke = document.createElement('button');
+    revoke.type = 'button';
+    revoke.className = 'btn';
+    revoke.textContent = 'Revoke';
+    revoke.disabled = key.status !== 'active';
+    const endpoint = 'keys/' + encodeURIComponent(key.id);
+    async function change(method, fields) {
+      rename.disabled = true;
+      revoke.disabled = true;
+      try {
+        await api(endpoint, jsonRequest(method, fields));
+        if (version === sessionVersion) await refreshApiKeys();
+      } catch (error) {
+        if (version === sessionVersion) showError(error);
+      } finally {
+        rename.disabled = false;
+        revoke.disabled = key.status !== 'active';
+      }
+    }
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      change('PATCH', {name: name.value});
+    });
+    revoke.addEventListener('click', () => {
+      if (window.confirm('Revoke this API key?')) change('DELETE', {});
+    });
+    const details = document.createElement('span');
+    const date = (time) => new Date(time * 1000).toLocaleString();
+    details.textContent = `${key.prefix}… · ${key.scopes.join(', ')} · ${key.status} · expires ${date(key.expires)}` +
+      ` · ${key.last_used ? 'last used ' + date(key.last_used) : 'never used'}`;
+    form.append(name, rename, revoke);
+    row.append(form, details);
+    return row;
+  }));
+}
+
+byId('hideApiKey').addEventListener('click', hideApiKey);
+byId('createApiKey').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  hideApiKey();
+  message();
+  const version = sessionVersion;
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  const fields = new FormData(form);
+  button.disabled = true;
+  try {
+    const key = await (await api('keys', jsonRequest('POST', {
+      name: fields.get('name'), expires_in_days: Number(fields.get('expires_in_days')), scopes: fields.getAll('scope'),
+    }))).json();
+    if (version !== sessionVersion) return;
+    form.reset();
+    if (byId('keysTab').getAttribute('aria-pressed') === 'true') {
+      const input = byId('newApiKey');
+      input.value = key.key;
+      byId('apiKeySecret').hidden = false;
+      input.focus();
+      input.select();
+    }
+    await refreshApiKeys();
+  } catch (error) {
+    if (version === sessionVersion) showError(error);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function refreshAdmin() {
   if (!isAdmin) return;

@@ -53,6 +53,7 @@
         <div class="tabs">
           <button class="tab active" data-tab="upload">Upload</button>
           <button class="tab" data-tab="results">Outputs & Preview</button>
+          <button class="tab" id="keysTab" data-tab="keys" type="button">API Keys</button>
           <button class="tab" id="adminTab" data-tab="admin" type="button" hidden>Administration</button>
         </div>
 
@@ -113,6 +114,25 @@
               <pre id="previewArea" class="preview code"></pre>
             </section>
           </div>
+        </div>
+
+        <div id="tab-keys" class="tab-panel hidden">
+          <section class="card">
+            <h2>API Keys</h2>
+            <form id="createApiKey" class="admin-form" autocomplete="off">
+              <label>Name <input name="name" maxlength="80" required /></label>
+              <label>Expires in (days) <input name="expires_in_days" type="number" min="1" max="365" value="90" required /></label>
+              <label><input name="scope" type="checkbox" value="submit" checked /> Submit jobs</label>
+              <label><input name="scope" type="checkbox" value="read" checked /> Read results</label>
+              <button class="btn primary" type="submit">Create key</button>
+            </form>
+            <div id="apiKeySecret" hidden>
+              <label>Copy this key now. It is displayed once. <input id="newApiKey" readonly autocomplete="off" spellcheck="false" /></label>
+              <button class="btn" id="hideApiKey" type="button">Done</button>
+            </div>
+            <p id="apiKeysEmpty" class="small" hidden>No API keys yet.</p>
+            <ul id="apiKeys" class="admin-list"></ul>
+          </section>
         </div>
 
         <div id="tab-admin" class="tab-panel hidden">

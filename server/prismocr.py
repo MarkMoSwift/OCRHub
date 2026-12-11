@@ -1,6 +1,7 @@
 """PrismOCR Web service and operator CLI."""
 
 import asyncio
+import logging
 import os
 import re
 import shutil
@@ -18,6 +19,8 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .accounts import router as accounts_router
+from .api_keys import external_actor, reserve_submission
+from .api_keys import router as keys_router
 from .auth import COOKIE, SESSION_SECONDS, authenticate_json, csrf, principal, prompt_admin, utf8_text, verify_login
 from .engine import MAX_BYTES
 from .runner import run
@@ -27,6 +30,7 @@ from .utils import safe_filename
 WEB = Path(__file__).resolve().parents[1] / "web"
 SUFFIXES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".pdf": b"%PDF-"}
 PREFIX = re.compile(r"(?:/[A-Za-z0-9_-]+)*\Z")
+audit = logging.getLogger("uvicorn.error").getChild("ocr_api")
 
 
 async def bounded_body(request, limit):
@@ -85,6 +89,9 @@ def create_app(root=None, base=None, worker_client=None):
     @app.middleware("http")
     async def response_headers(request, call_next):
         response = await call_next(request)
+        if request.scope.get("route") and request.scope["route"].path.startswith(f"{base}/api/v1/"):
+            audit.info("OCR API key_id=%s method=%s status=%d",
+                       getattr(request.state, "ocr_key_id", "unverified"), request.method, response.status_code)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
@@ -147,12 +154,17 @@ def create_app(root=None, base=None, worker_client=None):
         response.delete_cookie(COOKIE, path=base + "/", secure=secure, httponly=True, samesite="strict")
         return response
 
+    def job_owner(request, scope):
+        if request.scope["route"].path.startswith(f"{base}/api/v1/"):
+            return external_actor(request, scope)
+        return principal(request, mutation=scope == "submit")["id"]
+
     def owned(request, job_id):
-        account = principal(request)
+        owner = job_owner(request, "read")
         with store.connection() as db:
             row = db.execute(
                 "SELECT id,state,created,finished,attempt,error FROM jobs WHERE id=? AND owner_id=?",
-                (job_id, account["id"]),
+                (job_id, owner),
             ).fetchone()
         if row is None:
             raise HTTPException(404, "Job not found")
@@ -171,9 +183,11 @@ def create_app(root=None, base=None, worker_client=None):
                 )
             ]
 
+    @api.post("/api/v1/jobs", status_code=202)
     @api.post("/api/jobs", status_code=202)
     async def upload(request: Request, response: Response):
-        owner = principal(request, mutation=True)["id"]
+        owner = job_owner(request, "submit")
+        key_hash = getattr(request.state, "ocr_key_hash", None)
         bounded = await bounded_body(request, MAX_BYTES + 64 * 1024)
         if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
             raise HTTPException(415, "Use multipart/form-data")
@@ -214,10 +228,13 @@ def create_app(root=None, base=None, worker_client=None):
                     if not db.execute("SELECT 1 FROM accounts WHERE id=? AND enabled=1", (owner,)).fetchone():
                         raise HTTPException(401, "Login required")
                     if db.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('queued','running')").fetchone()[0] >= 10:
-                        raise HTTPException(429, "The queue is full")
+                        raise HTTPException(429, "The queue is full", headers={"Retry-After": "5"})
+                    now = time.time()
+                    if key_hash:
+                        reserve_submission(db, key_hash, owner, now)
                     db.execute(
                         "INSERT INTO jobs(id,owner_id,state,created) VALUES (?,?,'queued',?)",
-                        (job_id, owner, time.time()),
+                        (job_id, owner, now),
                     )
                     db.executemany("INSERT INTO inputs VALUES (?,?,?,?)", records)
                 accepted = True
@@ -228,9 +245,10 @@ def create_app(root=None, base=None, worker_client=None):
         finally:
             if not accepted:
                 shutil.rmtree(folder)
-        response.headers["Location"] = f"{base}/api/jobs/{job_id}"
+        response.headers["Location"] = f"{request.scope['route'].path}/{job_id}"
         return {"id": job_id}
 
+    @api.get("/api/v1/jobs/{job_id}")
     @api.get("/api/jobs/{job_id}")
     def detail(request: Request, job_id: str):
         data = owned(request, job_id)
@@ -238,6 +256,10 @@ def create_app(root=None, base=None, worker_client=None):
             data["files"] = [
                 dict(row) for row in db.execute("SELECT slot,name FROM inputs WHERE job_id=? ORDER BY slot", (job_id,))
             ]
+        if data["state"] == "succeeded":
+            directory = store.files / job_id / f"attempt-{data['attempt']}"
+            for item in data["files"]:
+                item["searchable_pdf"] = (directory / f"{item['slot']}.pdf").is_file()
         return data
 
     @api.get("/api/jobs/{job_id}/logs")
@@ -251,6 +273,7 @@ def create_app(root=None, base=None, worker_client=None):
             "events": path.read_text(encoding="utf-8").splitlines() if path.is_file() else [],
         }
 
+    @api.get("/api/v1/jobs/{job_id}/text/{slot}")
     @api.get("/api/jobs/{job_id}/text/{slot}")
     def text_file(request: Request, job_id: str, slot: int, download: bool = False):
         data = owned(request, job_id)
@@ -261,6 +284,7 @@ def create_app(root=None, base=None, worker_client=None):
             path, media_type="text/plain; charset=utf-8", filename=f"result-{slot + 1}.txt" if download else None
         )
 
+    @api.get("/api/v1/jobs/{job_id}/download")
     @api.get("/api/jobs/{job_id}/download")
     def download_zip(request: Request, job_id: str):
         data = owned(request, job_id)
@@ -268,6 +292,15 @@ def create_app(root=None, base=None, worker_client=None):
         if data["state"] != "succeeded" or not path.is_file():
             raise HTTPException(404, "Result not found")
         return FileResponse(path, media_type="application/zip", filename="results.zip")
+
+    @api.get("/api/v1/jobs/{job_id}/searchable-pdf/{slot}")
+    @api.get("/api/jobs/{job_id}/searchable-pdf/{slot}")
+    def download_searchable_pdf(request: Request, job_id: str, slot: int):
+        data = owned(request, job_id)
+        path = store.files / job_id / f"attempt-{data['attempt']}" / f"{slot}.pdf"
+        if data["state"] != "succeeded" or not path.is_file():
+            raise HTTPException(404, "Searchable PDF not available")
+        return FileResponse(path, media_type="application/pdf", filename=f"searchable-{slot + 1}.pdf")
 
     @api.delete("/api/jobs/{job_id}", status_code=204)
     def remove(request: Request, job_id: str):
@@ -277,6 +310,7 @@ def create_app(root=None, base=None, worker_client=None):
         return Response(status_code=204)
 
     api.include_router(accounts_router)
+    api.include_router(keys_router)
     app.include_router(api)
     app.mount(base + "/static", StaticFiles(directory=WEB), name="static")
     return app

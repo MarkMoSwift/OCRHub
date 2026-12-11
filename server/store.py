@@ -59,6 +59,18 @@ class Store:
                 );
                 CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(state, created);
                 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created);
+                CREATE TABLE IF NOT EXISTS api_keys (
+                    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, prefix TEXT NOT NULL,
+                    submit INTEGER NOT NULL, read INTEGER NOT NULL, created REAL NOT NULL,
+                    expires REAL NOT NULL, last_used REAL, revoked REAL
+                );
+                CREATE INDEX IF NOT EXISTS api_keys_owner ON api_keys(owner_id, created);
+                CREATE TABLE IF NOT EXISTS api_submissions (
+                    owner_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, submitted REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS api_submissions_owner ON api_submissions(owner_id, submitted);
+                CREATE INDEX IF NOT EXISTS api_submissions_age ON api_submissions(submitted);
                 CREATE TABLE IF NOT EXISTS inputs (
                     job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
                     slot INTEGER NOT NULL, name TEXT NOT NULL, suffix TEXT NOT NULL,
@@ -132,6 +144,8 @@ class Store:
             db.execute("DELETE FROM login_limits WHERE expires<=?", (clock(),))
             if db.execute("PRAGMA user_version").fetchone()[0] >= 2:
                 db.execute("DELETE FROM invitations WHERE expires<=?", (clock() - RETENTION,))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='api_submissions'").fetchone():
+                db.execute("DELETE FROM api_submissions WHERE submitted<=?", (clock() - 3600,))
             expired = {row[0] for row in db.execute("SELECT id FROM jobs WHERE finished<=?", (clock() - RETENTION,))}
             present = {row[0] for row in db.execute("SELECT id FROM jobs")}
         for entry in self.ledger.iterdir():

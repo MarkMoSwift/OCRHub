@@ -11,6 +11,10 @@ docker compose exec web python -m server.prismocr init-admin
 
 Open `http://127.0.0.1:8080/`. Set `PRISMOCR_PORT` to change the loopback port. For a deployment configured with `PRISMOCR_BASE_PATH=/example/ocr`, forward that complete prefix without rewriting it. Enable `PRISMOCR_SECURE_COOKIE=1` when an HTTPS reverse proxy is in use.
 
+### Platform support
+
+OCRHub v2.1.0 has been tested on Linux amd64, including a VPS with 2 vCPUs and about 2 GiB of RAM. The prebuilt release images target Linux amd64. Future testing will cover native Linux ARM64, including Raspberry Pi, using the web app in an Android browser, and running OCR locally on Android. Platform support will be documented once those tests are complete.
+
 ### Optional HTTPS and URL prefix
 
 For a proxy on the same host, keep the Web service bound to loopback. To deploy under a prefix, set PRISMOCR_BASE_PATH before startup and forward the whole path unchanged. In your Compose environment file:
@@ -52,11 +56,15 @@ When OCR finishes, **Preview** opens the first result. Use **Copy text** to copy
 
 ## Runtime and storage
 
+External scripts can submit OCR jobs and download results using an account-owned API key. See the [OCR API guide](docs/OCR-API.md) for the contract and examples.
+
+For a scanned PDF with an available text layer export, **Outputs & Preview** provides a separate **Searchable PDF** download. Text and ZIP are available as usual. The export preserves page artwork, skips pages that already have selectable text, and is omitted for interactive or annotated PDFs and results above 20 MiB. Existing jobs can be submitted again to generate this export.
+
 The non-root Web container keeps SQLite, session state, inputs, and results in its data volume. The separate CPU Worker uses a private Unix socket and has no network access or public port. It uses Poppler for PDF rasterization and PP-OCRv5 mobile over ONNX Runtime. The build downloads two versioned weights and verifies their SHA-256 values. The first build requires network access to public image, package, and model sources. Runtime OCR works offline once the images and model weights are present.
 
-The default release limits are five PNG, JPEG, or PDF files per job, 20 MiB total, 10 pages, and 4 million pixels per page. The worker runs one job at a time with two CPU threads. Original files and job results are purged seven days after completion or failure. An owner can delete a job earlier.
+The default release limits are five PNG, JPEG, or PDF files per job, 20 MiB total, and 10 pages. Single-frame PNG and JPEG uploads can contain up to 16 million pixels. Before recognition, the worker preserves the aspect ratio, shrinks images with a long edge above 2,000 pixels, and applies stored orientation. PDF rendering is limited to 4 million pixels per page. The worker runs one job at a time with two CPU threads. Original files and job results are purged seven days after completion or failure. An owner can delete a job earlier.
 
-Before upgrading from the administrator-only release, take an offline backup and record the old image IDs. The first startup updates SQLite in place and keeps existing accounts and jobs. To roll back to the old release, stop Web, use the old image to restore the pre-upgrade snapshot, and restart that release with the same deletion ledger. Any account or job changes after that backup are outside the restored snapshot.
+Before upgrading, take an offline backup and record the old image IDs. An in-place upgrade from v2.0.0 keeps existing accounts, jobs, and results. To roll back, stop Web, use the old image to restore the pre-upgrade snapshot, and restart that release with the same deletion ledger. The snapshot contains the account and job state at the time of the backup.
 
 For a consistent backup, stop the Web container first. Use the same Compose project for backup and restoration and keep its deletion-ledger volume across restores.
 
@@ -66,7 +74,7 @@ docker compose run --rm --no-deps -v ./backups:/backups web python -m server.sna
 docker compose up -d --wait web
 ```
 
-The backup directory must already exist and be writable by UID 10001. To restore, stop Web and use the same command with `restore /backups/snapshot`. The restored database invalidates old sessions and unused invitations, reapplies the deletion ledger and discards results beyond retention. If restoration is interrupted, keep Web stopped and rerun the restore using the same trusted snapshot. Protect and expire exported backups according to your document retention policy.
+The backup directory must already exist and be writable by UID 10001. To restore, stop Web and use the same command with `restore /backups/snapshot`. A restore invalidates old sessions and unused invitations, reapplies the deletion ledger, and discards results beyond retention. API keys are excluded from backups and must be reissued after restoration. If restoration is interrupted, keep Web stopped and rerun the restore using the same trusted snapshot. Protect and expire exported backups according to your document retention policy.
 
 For diagnosis, `docker compose logs web worker` shows technical status. The HTTP liveness and readiness paths are `/live` and `/ready`, under the configured prefix.
 

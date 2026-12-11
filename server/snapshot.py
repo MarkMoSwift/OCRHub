@@ -11,12 +11,19 @@ from pathlib import Path
 from .store import Store
 
 
+def discard_api_keys(db):
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='api_keys'").fetchone():
+        db.execute("DELETE FROM api_keys")
+
+
 def backup(store: Store, destination: Path):
     if (store.root / ".restore-pending").exists():
         raise RuntimeError("Finish the interrupted restore before taking a backup")
     destination.mkdir(mode=0o700)
     with store.connection() as source, closing(sqlite3.connect(destination / store.database.name)) as target:
         source.backup(target)
+        with target:
+            discard_api_keys(target)
     shutil.copytree(store.files, destination / "jobs")
 
 
@@ -35,6 +42,7 @@ def restore(store: Store, snapshot: Path):
             if db.execute("PRAGMA user_version").fetchone()[0] >= 2:
                 db.execute("DELETE FROM invitations WHERE redeemed IS NULL")
             db.execute("DELETE FROM sessions")
+            discard_api_keys(db)
             db.execute("UPDATE jobs SET state='queued',lease=NULL WHERE state='running'")
         candidate.purge()
         marker = store.root / ".restore-pending"

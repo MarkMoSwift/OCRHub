@@ -28,10 +28,12 @@ pillow==13.0.0
 protobuf==7.36.2
 pyclipper==1.4.0
 pycparser==3.12
+pypdf==6.21.4
 pydantic==2.14.4
 pydantic_core==2.50.5
 python-multipart==0.0.33
 rapidocr==3.10.0
+reportlab==4.4.9
 requests==2.34.2
 shapely==2.2.0
 six==1.17.0

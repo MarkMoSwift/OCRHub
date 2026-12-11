@@ -1,6 +1,7 @@
 """Private OCR worker exposed only over the Compose Unix socket."""
 
 import asyncio
+import base64
 import json
 import os
 import signal
@@ -33,6 +34,8 @@ async def recognize(request: Request, extension: str, pages: int, seconds: float
     async with slot:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / f"input{extension}"
+            searchable = Path(folder) / "searchable.pdf"
+            completed = searchable.with_suffix(".json")
             total = 0
             with path.open("wb") as stream:
                 async for chunk in request.stream():
@@ -47,6 +50,7 @@ async def recognize(request: Request, extension: str, pages: int, seconds: float
                 str(path),
                 extension,
                 str(pages),
+                *([str(searchable)] if extension == ".pdf" else []),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
                 start_new_session=True,
@@ -57,9 +61,16 @@ async def recognize(request: Request, extension: str, pages: int, seconds: float
                 with suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
                 await process.wait()
-                if isinstance(error, TimeoutError):
-                    raise HTTPException(504, "Worker deadline exceeded") from None
-                raise
+                if isinstance(error, asyncio.CancelledError):
+                    raise
+                if completed.is_file():
+                    return {"pages": json.loads(completed.read_bytes())}
+                raise HTTPException(504, "Worker deadline exceeded") from None
             if process.returncode:
+                if completed.is_file():
+                    return {"pages": json.loads(completed.read_bytes())}
                 raise HTTPException(422, "The document could not be processed")
-            return {"pages": json.loads(stdout)}
+            result = {"pages": json.loads(stdout)}
+            if searchable.is_file():
+                result["searchable_pdf"] = base64.b64encode(searchable.read_bytes()).decode("ascii")
+            return result

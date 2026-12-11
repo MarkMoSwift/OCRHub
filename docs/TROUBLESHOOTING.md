@@ -10,6 +10,10 @@ Use a browser session over HTTPS or loopback and grant clipboard access when pro
 
 Allow site storage for this deployment URL to keep your choice between visits. Choose **Auto** to follow your system appearance.
 
+## An image fails the input limits check
+
+PNG and JPEG images with a long edge above 2,000 pixels are resized automatically before recognition. If the original exceeds 16 million pixels or contains multiple frames, export a smaller single-frame image and upload it again. PDF pages have a separate rendering limit of 4 million pixels per page.
+
 ## An invitation cannot be accepted
 
 Check that the recipient uses the intended login and current code. The code expires after 24 hours and works once. An administrator can revoke a pending code and create a replacement. Restoring a backup invalidates unused codes. A disabled account needs to be re-enabled by an administrator and must sign in again.
